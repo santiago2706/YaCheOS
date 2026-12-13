@@ -14,7 +14,7 @@ SCHED_SRCS = queue.c scheduler_nonpreemptive.c scheduler_preemptive.c scheduler.
 MEM_SRCS = memory_contigous.c memory_paging.c memory_segmentation.c memory.c
 ENGINE_SRCS = $(SCHED_SRCS) $(MEM_SRCS)
 
-.PHONY: all clean test
+.PHONY: all clean test stress
 
 all: $(POSIX_TARGETS) scheduler$(EXE) memory_cli$(EXE) $(BUILD_DIR)/core_engine$(EXE) $(BIN_DIR)/scheduler$(EXE) $(BIN_DIR)/memory_translate$(EXE)
 
@@ -42,10 +42,16 @@ $(BUILD_DIR)/core_engine$(EXE): $(ENGINE_SRCS) pcb.h | $(BUILD_DIR)
 $(BUILD_DIR)/core_test$(EXE): main_test.c queue.c memory_contigous.c pcb.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ main_test.c queue.c memory_contigous.c
 
+$(BUILD_DIR)/stress_test$(EXE): stress_test.c $(SCHED_SRCS) memory_contigous.c memory_paging.c memory_segmentation.c pcb.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DCORE_ENGINE_UNIFIED -o $@ stress_test.c $(SCHED_SRCS) memory_contigous.c memory_paging.c memory_segmentation.c
+
 test: $(BUILD_DIR)/core_test$(EXE)
 	$(BUILD_DIR)/core_test$(EXE)
 
+stress: $(BUILD_DIR)/stress_test$(EXE)
+	$(BUILD_DIR)/stress_test$(EXE)
+
 clean:
 	rm -f process_demo scheduler memory_cli cpu_timeline.json
-	rm -rf $(BUILD_DIR)/core_engine
+	rm -rf $(BUILD_DIR)/core_engine $(BUILD_DIR)/stress_test$(EXE)
 	rm -f $(BIN_DIR)/scheduler$(EXE) $(BIN_DIR)/memory_translate$(EXE)
