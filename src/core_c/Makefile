@@ -42,10 +42,14 @@ $(BUILD_DIR)/core_engine$(EXE): $(ENGINE_SRCS) pcb.h | $(BUILD_DIR)
 $(BUILD_DIR)/core_test$(EXE): main_test.c queue.c memory_contigous.c pcb.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ main_test.c queue.c memory_contigous.c
 
-test: $(BUILD_DIR)/core_test$(EXE)
+$(BUILD_DIR)/io_scheduler_test$(EXE): test_io_scheduler.c $(SCHED_SRCS) pcb.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DCORE_ENGINE_UNIFIED -o $@ test_io_scheduler.c $(SCHED_SRCS) -lm
+
+test: $(BUILD_DIR)/core_test$(EXE) $(BUILD_DIR)/io_scheduler_test$(EXE)
 	$(BUILD_DIR)/core_test$(EXE)
+	$(BUILD_DIR)/io_scheduler_test$(EXE)
 
 clean:
 	rm -f process_demo scheduler memory_cli cpu_timeline.json
-	rm -rf $(BUILD_DIR)/core_engine
+	rm -rf $(BUILD_DIR)/core_engine $(BUILD_DIR)/core_test$(EXE) $(BUILD_DIR)/io_scheduler_test$(EXE)
 	rm -f $(BIN_DIR)/scheduler$(EXE) $(BIN_DIR)/memory_translate$(EXE)
