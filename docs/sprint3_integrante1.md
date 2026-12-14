@@ -98,4 +98,5 @@ Verificación automática:
 - La imagen se guarda en un directorio temporal y se descarta al reiniciar
   el servidor, tal como permite el plan ("persistencia durante la sesión
   activa").
-- El editor gráfico conectado al VFS corresponde a S3.4 (Rol 3).
+- El Bloc de Notas conectado al mismo VFS está documentado en
+  [Sprint 1 — integración y editor](sprint1_vfs_editor.md).

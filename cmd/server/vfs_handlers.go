@@ -20,6 +20,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const vfsCommandTimeout = 5 * time.Second
@@ -27,6 +28,76 @@ const vfsCommandTimeout = 5 * time.Second
 type vfsRequest struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
+}
+
+type vfsCLIStore struct {
+	handlers *CoreHandlers
+}
+
+func (s vfsCLIStore) ReadFile(filePath string) ([]byte, error) {
+	h := s.handlers
+	h.vfsMu.RLock()
+	initialized := h.vfsImage != ""
+	h.vfsMu.RUnlock()
+	if !initialized {
+		h.vfsMu.Lock()
+		err := h.ensureVFSLocked()
+		h.vfsMu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	h.vfsMu.RLock()
+	payload, err := h.execVFSLocked("cat", filePath)
+	h.vfsMu.RUnlock()
+	if err != nil {
+		return nil, err
+	}
+	if encoding, _ := payload["encoding"].(string); encoding != "utf-8" {
+		return nil, errors.New("el editor solo puede abrir archivos UTF-8")
+	}
+	content, ok := payload["content"].(string)
+	if !ok {
+		return nil, errors.New("respuesta inválida del motor VFS: falta content")
+	}
+	return []byte(content), nil
+}
+
+func (s vfsCLIStore) WriteFile(filePath string, content []byte) (resultErr error) {
+	if !utf8.Valid(content) {
+		return errors.New("el contenido del editor no es texto UTF-8 válido")
+	}
+	if bytes.IndexByte(content, 0) >= 0 {
+		return errors.New("el editor no admite caracteres NUL")
+	}
+
+	tempFile, err := os.CreateTemp("", "yacheos_editor_*.txt")
+	if err != nil {
+		return fmt.Errorf("no se pudo crear el archivo temporal del editor: %w", err)
+	}
+	tempPath := tempFile.Name()
+	defer func() {
+		if err := os.Remove(tempPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("no se pudo eliminar el archivo temporal del editor: %w", err))
+		}
+	}()
+	if _, err := tempFile.Write(content); err != nil {
+		_ = tempFile.Close()
+		return fmt.Errorf("no se pudo escribir el archivo temporal del editor: %w", err)
+	}
+	if err := tempFile.Close(); err != nil {
+		return fmt.Errorf("no se pudo cerrar el archivo temporal del editor: %w", err)
+	}
+
+	h := s.handlers
+	h.vfsMu.Lock()
+	defer h.vfsMu.Unlock()
+	if err := h.ensureVFSLocked(); err != nil {
+		return err
+	}
+	_, err = h.execVFSLocked("write", filePath, "--file", tempPath)
+	return err
 }
 
 // ensureVFSLocked prepara la imagen y el directorio de trabajo de la sesión.
@@ -289,4 +360,56 @@ func (h *CoreHandlers) HandleVFSRm(w http.ResponseWriter, r *http.Request) {
 	}
 	payload["cwd"] = h.vfsCwd
 	writeJSON(w, http.StatusOK, payload)
+}
+
+func (h *CoreHandlers) resolveEditorPath(input string) (string, error) {
+	h.vfsMu.Lock()
+	defer h.vfsMu.Unlock()
+	if err := h.ensureVFSLocked(); err != nil {
+		return "", err
+	}
+	return resolveVFSPath(h.vfsCwd, input), nil
+}
+
+// HandleVFSEditorOpen abre un archivo de texto desde la imagen compartida del VFS.
+func (h *CoreHandlers) HandleVFSEditorOpen(w http.ResponseWriter, r *http.Request) {
+	req := readVFSRequest(r)
+	if strings.TrimSpace(req.Path) == "" {
+		vfsError(w, errors.New("se requiere la ruta del archivo"))
+		return
+	}
+	target, err := h.resolveEditorPath(req.Path)
+	if err != nil {
+		vfsError(w, err)
+		return
+	}
+	content, err := h.vfsEditor.Open(target)
+	if err != nil {
+		vfsError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": target, "content": content})
+}
+
+// HandleVFSEditorSave crea o sobrescribe un archivo de texto en el VFS.
+func (h *CoreHandlers) HandleVFSEditorSave(w http.ResponseWriter, r *http.Request) {
+	req := readVFSRequest(r)
+	if strings.TrimSpace(req.Path) == "" {
+		vfsError(w, errors.New("se requiere la ruta del archivo"))
+		return
+	}
+	target, err := h.resolveEditorPath(req.Path)
+	if err != nil {
+		vfsError(w, err)
+		return
+	}
+	if err := h.vfsEditor.Save(target, req.Content); err != nil {
+		vfsError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"path":          target,
+		"bytes_written": len(req.Content),
+	})
 }
