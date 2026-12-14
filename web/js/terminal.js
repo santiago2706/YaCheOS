@@ -162,7 +162,7 @@ class TerminalCLI {
     if (commandText !== '') {
       entry.innerHTML = `
         <div class="term-command-echo">
-          <span class="prompt-user">yakcheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
+          <span class="prompt-user">yakcheos</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
           <span>${this.escapeHtml(commandText)}</span>
         </div>
         <div class="term-output">${outputHtml}</div>
@@ -170,7 +170,7 @@ class TerminalCLI {
     } else {
       entry.innerHTML = `
         <div class="term-command-echo">
-          <span class="prompt-user">yakcheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
+          <span class="prompt-user">yakcheos</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
         </div>
       `;
     }

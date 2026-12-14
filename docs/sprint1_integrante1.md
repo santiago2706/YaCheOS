@@ -47,7 +47,7 @@ node --check web/js/app.js
 
 | Criterio | Estado | Evidencia |
 |---|---|---|
-| Prompt `yakcheos` y pantalla oscura | Cumple | `#terminal-input`, `.terminal-screen` |
+| Prompt exacto `yakcheos:~$` y pantalla oscura | Cumple | `#terminal-input`, `.terminal-screen` |
 | `help`, `clear`, `ps`, `run <algo> <archivo.json>` | Cumple | `executeCommand` en `web/js/terminal.js` |
 | `ls`, `mkdir`, `cat` reconocidos (VFS en Sprint 3) | Cumple | Mensajes `[Aviso VFS]` |
 | Historial con flechas arriba/abajo | Cumple | `handleKeyDown` |
