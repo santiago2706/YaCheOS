@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -134,4 +136,99 @@ func TestVFSRejectsInvalidOperations(t *testing.T) {
 	// rm de un directorio no vacío devuelve 400.
 	vfsCall(t, router, http.MethodPost, "/api/v1/vfs/mkdir", map[string]any{"path": "/tmpvfs/hijo"}, http.StatusOK)
 	vfsCall(t, router, http.MethodPost, "/api/v1/vfs/rm", map[string]any{"path": "/tmpvfs"}, http.StatusBadRequest)
+}
+
+func TestVFSEditorSavesFilesReadableByCat(t *testing.T) {
+	router := newVFSTestRouter(t)
+	const content = "Nota del editor\ncon texto UTF-8: café"
+
+	saved := vfsCall(t, router, http.MethodPost, "/api/v1/vfs/editor/save", map[string]any{
+		"path":    "/nota-editor.txt",
+		"content": content,
+	}, http.StatusOK)
+	if saved["bytes_written"] != float64(len(content)) {
+		t.Fatalf("bytes_written = %v, se esperaban %d", saved["bytes_written"], len(content))
+	}
+
+	opened := vfsCall(t, router, http.MethodPost, "/api/v1/vfs/editor/open", map[string]any{
+		"path": "/nota-editor.txt",
+	}, http.StatusOK)
+	if opened["content"] != content {
+		t.Fatalf("editor devolvió %q; se esperaba %q", opened["content"], content)
+	}
+
+	cat := vfsCall(t, router, http.MethodPost, "/api/v1/vfs/cat", map[string]any{
+		"path": "/nota-editor.txt",
+	}, http.StatusOK)
+	if cat["content"] != content {
+		t.Fatalf("cat devolvió %q; se esperaba %q", cat["content"], content)
+	}
+}
+
+func TestVFSConcurrentEditorReadsAndWritesStayConsistent(t *testing.T) {
+	router := newVFSTestRouter(t)
+	const filePath = "/shared-note.txt"
+	vfsCall(t, router, http.MethodPost, "/api/v1/vfs/editor/save", map[string]any{
+		"path": filePath, "content": "initial",
+	}, http.StatusOK)
+
+	const workers = 12
+	values := make(map[string]bool, workers+1)
+	values["initial"] = true
+	for i := 0; i < workers; i++ {
+		values[fmt.Sprintf("complete value %d", i)] = true
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan string, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			action := "open"
+			body := map[string]any{"path": filePath}
+			if index%2 == 0 {
+				action = "save"
+				body["content"] = fmt.Sprintf("complete value %d", index)
+			}
+
+			raw, err := json.Marshal(body)
+			if err != nil {
+				errs <- err.Error()
+				return
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/vfs/editor/"+action, bytes.NewReader(raw))
+			req.Header.Set("Content-Type", "application/json")
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, req)
+			if recorder.Code != http.StatusOK {
+				errs <- fmt.Sprintf("%s returned HTTP %d: %s", action, recorder.Code, recorder.Body.String())
+				return
+			}
+			if action == "open" {
+				var response struct {
+					Content string `json:"content"`
+				}
+				if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+					errs <- err.Error()
+					return
+				}
+				if !values[response.Content] {
+					errs <- fmt.Sprintf("reader observed partial content %q", response.Content)
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+
+	final := vfsCall(t, router, http.MethodPost, "/api/v1/vfs/cat", map[string]any{
+		"path": filePath,
+	}, http.StatusOK)
+	if content, ok := final["content"].(string); !ok || !values[content] {
+		t.Fatalf("cat observed incomplete file content: %v", final["content"])
+	}
 }

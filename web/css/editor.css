@@ -1,0 +1,83 @@
+.icon-symbol.editor-icon {
+  background: linear-gradient(135deg, #0891b2, #0e7490);
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  color: #fff;
+}
+
+.editor-window-content {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-toolbar label {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.editor-toolbar input {
+  flex: 1;
+  min-width: 80px;
+  border: 1px solid var(--border-glass);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text-main);
+  font: 0.8rem var(--font-mono);
+  padding: 8px 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.editor-toolbar input:focus,
+#editor-content:focus {
+  outline: 1px solid var(--border-focus);
+}
+
+#editor-content {
+  flex: 1;
+  min-height: 120px;
+  width: 100%;
+  resize: none;
+  border: 1px solid var(--border-glass);
+  border-radius: 8px;
+  background: #080d17;
+  color: #e2e8f0;
+  font: 0.84rem/1.6 var(--font-mono);
+  padding: 14px;
+  tab-size: 2;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.editor-status {
+  min-height: 1.2em;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.editor-status[data-state="error"] {
+  color: #fda4af;
+}
+
+.editor-status[data-state="saved"] {
+  color: #6ee7b7;
+}
+
+@media (max-width: 640px) {
+  .editor-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .editor-toolbar input {
+    flex-basis: calc(100% - 60px);
+  }
+}

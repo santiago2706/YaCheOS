@@ -57,7 +57,7 @@ Para comprobar carreras de Go: `go test -race ./src/sync_go ./cmd/server`. En Wi
 2. Ejecutar la demostración de dos hilos. En Linux/WSL, ejecutar también `fork/exec` y observar PID/PPID, recolección con `waitpid` y la diferencia frente al PCB simulado.
 3. En Sincronización, ejecutar productor-consumidor y los dos modos de filósofos; comprobar la alerta RAG y el reinicio.
 4. En MMU, traducir 10000 a 30480 y verificar segmentación válida y trap. En Reemplazo, comparar FIFO/LRU/Óptimo con el mismo patrón y marcos, abrir la traza por referencia y observar la anomalía de Belady (FIFO: 9 fallos con 3 marcos, 10 con 4).
-5. En la terminal, probar el VFS del Sprint 3: `mkdir docs`, `cd docs`, `write nota.txt hola`, `ls -l`, `cat nota.txt`, `cd ..`, `rm docs/nota.txt`. La ruta del prompt y el contenido persisten mientras el servidor siga activo. Detalle en [docs/sprint3_integrante1.md](docs/sprint3_integrante1.md).
+5. En la terminal, probar el VFS del Sprint 3: `mkdir docs`, `cd docs`, `write nota.txt hola`, `ls -l` y `cat nota.txt`. Abrir Bloc de Notas desde el escritorio o Inicio para crear/editar texto; la nota guardada también aparece en `cat`. Los archivos persisten mientras el servidor siga activo. Detalles: [VFS y editor concurrente](docs/sprint1_vfs_editor.md) y [terminal VFS](docs/sprint3_integrante1.md).
 
 Las entradas de referencia están en `data/` y `tests_python/fixtures/`. Las trazas C, SVG e informe comparativo están en [docs/informe_tecnico_beta.md](docs/informe_tecnico_beta.md).
 
@@ -68,4 +68,5 @@ Las entradas de referencia están en `data/` y `tests_python/fixtures/`. Las tra
 - `GET /api/v1/memory/map` y `GET/POST /api/v1/memory/translate`: asignador y traductor C.
 - `GET/POST /api/v1/memory/replace`: Python con entrada de referencias y marcos, tabla y trazas.
 - `GET /api/v1/sync/status`, `GET/POST /api/v1/sync/step`: sincronización Go.
+- `POST /api/v1/vfs/editor/open`, `POST /api/v1/vfs/editor/save`: Bloc de Notas conectado al VFS C.
 - `GET /api/v1/thread/demo`, `GET /api/v1/process/demo`: demostradores controlados (el segundo requiere Linux/WSL).

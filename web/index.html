@@ -11,6 +11,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/desktop.css">
   <link rel="stylesheet" href="css/terminal.css">
+  <link rel="stylesheet" href="css/editor.css">
 </head>
 <body>
 
@@ -27,6 +28,10 @@
       <div class="desktop-icon" id="icon-terminal" data-window-target="win-terminal" tabindex="0" role="button" aria-label="Abrir Terminal">
         <div class="icon-symbol terminal-icon">📟</div>
         <span class="icon-label">Terminal</span>
+      </div>
+      <div class="desktop-icon" id="icon-editor" data-window-target="win-editor" tabindex="0" role="button" aria-label="Abrir Bloc de Notas">
+        <div class="icon-symbol editor-icon">📝</div>
+        <span class="icon-label">Bloc de Notas</span>
       </div>
       <div class="desktop-icon" id="icon-tasks" data-window-target="win-tasks" tabindex="0" role="button" aria-label="Abrir Task Manager">
         <div class="icon-symbol processes-icon">📊</div>
@@ -88,6 +93,34 @@ __     __        _           ____   _____
             </div>
           </div>
         </div>
+      </div>
+      <div class="window-resize-handle"></div>
+    </div>
+
+    <!-- Editor de texto conectado al VFS de C -->
+    <div class="os-window" id="win-editor" style="top: 90px; left: 180px; width: 760px; height: 520px;">
+      <div class="window-titlebar">
+        <div class="window-controls">
+          <button class="win-btn win-btn-close" title="Cerrar" aria-label="Cerrar ventana"></button>
+          <button class="win-btn win-btn-minimize" title="Minimizar" aria-label="Minimizar ventana"></button>
+          <button class="win-btn win-btn-maximize" title="Maximizar" aria-label="Maximizar ventana"></button>
+        </div>
+        <div class="window-title">
+          <span>📝 Bloc de Notas - VFS</span>
+        </div>
+        <div class="window-actions-right">
+          <span>Archivos de la sesión</span>
+        </div>
+      </div>
+      <div class="window-content editor-window-content">
+        <div class="editor-toolbar">
+          <label for="editor-path">Archivo</label>
+          <input id="editor-path" type="text" value="/nota.txt" autocomplete="off" spellcheck="false">
+          <button id="editor-open" class="sim-btn" type="button">Abrir</button>
+          <button id="editor-save" class="sim-btn sim-btn-primary" type="button">Guardar</button>
+        </div>
+        <textarea id="editor-content" aria-label="Contenido del archivo" spellcheck="false" placeholder="Escribe aquí. Los archivos se guardan en el VFS de la sesión."></textarea>
+        <output id="editor-status" class="editor-status" role="status" aria-live="polite">Listo</output>
       </div>
       <div class="window-resize-handle"></div>
     </div>
@@ -431,6 +464,13 @@ __     __        _           ____   _____
           <span>Consola interactiva con comandos Linux</span>
         </div>
       </button>
+      <button class="start-app-item" data-window-target="win-editor">
+        <span class="app-icon">📝</span>
+        <div class="app-meta">
+          <h5>Bloc de Notas</h5>
+          <span>Crear y editar archivos del VFS</span>
+        </div>
+      </button>
       <button class="start-app-item" data-window-target="win-tasks">
         <span class="app-icon">📊</span>
         <div class="app-meta">
@@ -483,5 +523,6 @@ __     __        _           ____   _____
   <!-- Scripts -->
   <script src="js/app.js?v=beta-state-2"></script>
   <script src="js/terminal.js?v=beta-state-2"></script>
+  <script src="js/editor.js?v=sprint1-vfs"></script>
 </body>
 </html>

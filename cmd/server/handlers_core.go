@@ -25,19 +25,22 @@ type CoreHandlers struct {
 	task         *taskSimulation
 	philosophers *syncgo.DiningPhilosophers
 	buffer       *syncgo.BoundedBuffer
-	vfsMu        sync.Mutex
+	vfsMu        sync.RWMutex
 	vfsDir       string
 	vfsImage     string
 	vfsCwd       string
+	vfsEditor    *syncgo.TextEditor
 }
 
 // NewCoreHandlers inicializa los manejadores del núcleo.
 func NewCoreHandlers(baseDir string) *CoreHandlers {
-	return &CoreHandlers{
+	h := &CoreHandlers{
 		baseDir:      baseDir,
 		philosophers: syncgo.NewDiningPhilosophers("deadlock"),
 		buffer:       syncgo.NewBoundedBuffer(5),
 	}
+	h.vfsEditor = syncgo.NewTextEditor(syncgo.NewConcurrentVFS(vfsCLIStore{handlers: h}))
+	return h
 }
 
 // findBinary busca la ruta de un ejecutable compilado.
