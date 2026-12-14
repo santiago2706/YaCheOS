@@ -58,6 +58,15 @@ func setupRouter(webDir, dataDir, baseDir string) http.Handler {
 	mux.HandleFunc("/api/v1/sync/status", core.HandleSyncStatus)
 	mux.HandleFunc("/api/v1/sync/step", core.HandleSyncStep)
 
+	// Endpoints del VFS M4 (Sprint 3 - S3.3)
+	mux.HandleFunc("/api/v1/vfs/cwd", core.HandleVFSCwd)
+	mux.HandleFunc("/api/v1/vfs/ls", core.HandleVFSList)
+	mux.HandleFunc("/api/v1/vfs/cd", core.HandleVFSCd)
+	mux.HandleFunc("/api/v1/vfs/mkdir", core.HandleVFSMkdir)
+	mux.HandleFunc("/api/v1/vfs/cat", core.HandleVFSCat)
+	mux.HandleFunc("/api/v1/vfs/write", core.HandleVFSWrite)
+	mux.HandleFunc("/api/v1/vfs/rm", core.HandleVFSRm)
+
 	// Endpoint de verificación de estado y bienvenida del sistema
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -94,6 +103,8 @@ func main() {
 	log.Println("    - POST/GET /api/v1/memory/replace")
 	log.Println("    - GET      /api/v1/sync/status")
 	log.Println("    - POST/GET /api/v1/sync/step")
+	log.Println("    - POST/GET /api/v1/vfs/ls")
+	log.Println("    - POST     /api/v1/vfs/mkdir | cd | cat | write | rm")
 	log.Println("==================================================")
 
 	if err := http.ListenAndServe(addr, handler); err != nil {

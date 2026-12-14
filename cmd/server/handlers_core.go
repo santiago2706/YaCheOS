@@ -25,6 +25,10 @@ type CoreHandlers struct {
 	task         *taskSimulation
 	philosophers *syncgo.DiningPhilosophers
 	buffer       *syncgo.BoundedBuffer
+	vfsMu        sync.Mutex
+	vfsDir       string
+	vfsImage     string
+	vfsCwd       string
 }
 
 // NewCoreHandlers inicializa los manejadores del núcleo.
