@@ -1,0 +1,19 @@
+{
+  "description": "Caso base M6: dos nodos en localhost intercambian una solicitud y una respuesta JSON; si B no responde, A informa timeout sin bloquearse.",
+  "timeout_ms": 2000,
+  "nodes": [
+    {"id": "A", "host": "127.0.0.1", "port": 9101},
+    {"id": "B", "host": "127.0.0.1", "port": 9102}
+  ],
+  "exchanges": [
+    {"message_id": "m-001", "from": "A", "to": "B", "type": "REQUEST", "content": "ping desde A"},
+    {"message_id": "m-002", "from": "B", "to": "A", "type": "REPLY", "in_reply_to": "m-001", "content": "pong desde B"}
+  ],
+  "failure_case": {
+    "stopped_node": "B",
+    "message_id": "m-003",
+    "from": "A",
+    "to": "B",
+    "expected_status": "TIMEOUT"
+  }
+}
