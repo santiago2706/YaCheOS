@@ -16,7 +16,7 @@ ENGINE_SRCS = $(SCHED_SRCS) $(MEM_SRCS)
 
 .PHONY: all clean test stress
 
-all: $(POSIX_TARGETS) scheduler$(EXE) memory_cli$(EXE) $(BUILD_DIR)/core_engine$(EXE) $(BIN_DIR)/scheduler$(EXE) $(BIN_DIR)/memory_translate$(EXE)
+all: $(POSIX_TARGETS) scheduler$(EXE) memory_cli$(EXE) page_replacement$(EXE) $(BUILD_DIR)/core_engine$(EXE) $(BIN_DIR)/scheduler$(EXE) $(BIN_DIR)/memory_translate$(EXE) $(BIN_DIR)/page_replacement$(EXE)
 
 $(BIN_DIR) $(BUILD_DIR):
 	@mkdir "$@"
@@ -26,6 +26,12 @@ $(BIN_DIR)/scheduler$(EXE): $(SCHED_SRCS) pcb.h | $(BIN_DIR)
 
 $(BIN_DIR)/memory_translate$(EXE): memory_translate.c | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ memory_translate.c
+
+$(BIN_DIR)/page_replacement$(EXE): page_replacement.c page_replacement.h | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ page_replacement.c
+
+page_replacement$(EXE): page_replacement.c page_replacement.h
+	$(CC) $(CFLAGS) -o $@ page_replacement.c
 
 process_demo: process_demo.c
 	$(CC) $(CFLAGS) -o process_demo process_demo.c
@@ -42,16 +48,12 @@ $(BUILD_DIR)/core_engine$(EXE): $(ENGINE_SRCS) pcb.h | $(BUILD_DIR)
 $(BUILD_DIR)/core_test$(EXE): main_test.c queue.c memory_contigous.c pcb.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ main_test.c queue.c memory_contigous.c
 
-$(BUILD_DIR)/stress_test$(EXE): stress_test.c $(SCHED_SRCS) memory_contigous.c memory_paging.c memory_segmentation.c pcb.h | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -DCORE_ENGINE_UNIFIED -o $@ stress_test.c $(SCHED_SRCS) memory_contigous.c memory_paging.c memory_segmentation.c
 
-test: $(BUILD_DIR)/core_test$(EXE)
 	$(BUILD_DIR)/core_test$(EXE)
+	$(BUILD_DIR)/page_replacement_test$(EXE)
 
 stress: $(BUILD_DIR)/stress_test$(EXE)
 	$(BUILD_DIR)/stress_test$(EXE)
 
 clean:
-	rm -f process_demo scheduler memory_cli cpu_timeline.json
-	rm -rf $(BUILD_DIR)/core_engine $(BUILD_DIR)/stress_test$(EXE)
-	rm -f $(BIN_DIR)/scheduler$(EXE) $(BIN_DIR)/memory_translate$(EXE)
+
