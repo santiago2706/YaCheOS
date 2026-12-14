@@ -1,4 +1,5 @@
 """Caja negra del VFS C (S3.2): archivos de 64 KB, bloques sin fugas y límites."""
+import base64
 import json
 import subprocess
 
@@ -34,6 +35,14 @@ def image(vfs, tmp_path):
     return path
 
 
+def cat_bytes(vfs, image, path):
+    payload = vfs(image, "cat", path)
+    content = payload["content"]
+    data = base64.b64decode(content) if payload["encoding"] == "base64" else content.encode("utf-8")
+    assert payload["size"] == len(data)
+    return data
+
+
 def blocks_for(size):
     """Bloques de datos más el bloque indirecto cuando se superan 12 directos."""
     data = -(-size // BLOCK)
@@ -61,6 +70,7 @@ def test_64kb_roundtrip_and_block_release(vfs, image, tmp_path):
     assert used_blocks(vfs, image) == before + blocks_for(len(data)) == before + 65
     stat = vfs(image, "stat")
     assert stat["usage"]["free_blocks"] == TOTAL_BLOCKS - stat["usage"]["used_blocks"]
+    assert cat_bytes(vfs, image, "/docs/big.bin") == data, "el contenido leído debe ser idéntico"
     vfs(image, "rm", "/docs/big.bin")
     assert used_blocks(vfs, image) == before, "rm debe devolver todos los bloques"
 
@@ -69,8 +79,7 @@ def test_text_roundtrip_through_cat(vfs, image):
     vfs(image, "mkdir", "/a")
     vfs(image, "mkdir", "/a/b")
     vfs(image, "write", "/a/b/nota.txt", "--content", "hola YacheOS")
-    payload = vfs(image, "cat", "/a/b/nota.txt")
-    assert "hola YacheOS" in json.dumps(payload, ensure_ascii=False)
+    assert cat_bytes(vfs, image, "/a/b/nota.txt") == "hola YacheOS".encode()
     listing = vfs(image, "ls", "/a/b")
     assert "nota.txt" in json.dumps(listing)
 
