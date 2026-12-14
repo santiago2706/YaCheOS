@@ -122,6 +122,8 @@ def test_invalid_configuration_is_rejected():
         VirtualDisk("LINKED", blocks=1)
     with pytest.raises(ValueError):
         VirtualDisk("LINKED", block_size=3)
+    with pytest.raises(ValueError):
+        VirtualDisk("INDEXED", ptr_size="2")
 
 
 def test_cli_emits_reproducible_json():

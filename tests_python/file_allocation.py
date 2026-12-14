@@ -36,7 +36,7 @@ class VirtualDisk:
             raise ValueError(f"Método no soportado: {method}")
         if type(blocks) is not int or not 2 <= blocks <= END_OF_CHAIN:
             raise ValueError("La cantidad de bloques debe estar entre 2 y 65535")
-        if type(block_size) is not int or block_size < 2 * ptr_size or type(ptr_size) is not int or ptr_size < 2:
+        if type(ptr_size) is not int or ptr_size < 2 or type(block_size) is not int or block_size < 2 * ptr_size:
             raise ValueError("Tamaño de bloque o de puntero inválido")
         self.method = method
         self.blocks = blocks
