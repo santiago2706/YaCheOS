@@ -6,7 +6,9 @@
 
 #define MAX_NAME_LEN 32
 #define MAX_PROCESSES 128
+#define MAX_BURSTS 32
 #define INITIAL_TIMELINE_CAPACITY 512
+#define INITIAL_IO_EVENTS_CAPACITY 256
 #define PAGE_SIZE_BYTES 4096
 
 typedef enum {
@@ -16,6 +18,29 @@ typedef enum {
     STATE_BLOCKED,
     STATE_TERMINATED
 } ProcessState;
+
+typedef enum {
+    BURST_CPU = 0,
+    BURST_IO = 1
+} BurstType;
+
+typedef struct BurstPhase {
+    BurstType type;
+    int duration;
+} BurstPhase;
+
+typedef enum {
+    IO_EVENT_BLOCK = 0,
+    IO_EVENT_INTERRUPT = 1
+} IOEventType;
+
+typedef struct IOEvent {
+    int time;
+    int pid;
+    char name[MAX_NAME_LEN];
+    IOEventType type;
+    int duration;
+} IOEvent;
 
 typedef struct Process {
     int pid;
@@ -27,6 +52,13 @@ typedef struct Process {
     int effective_priority;
     int memory_kb;
     ProcessState state;
+
+    BurstPhase bursts[MAX_BURSTS];
+    int burst_count;
+    int current_burst_index;
+    int current_burst_remaining;
+    int total_io_time;
+    int ready_since;
 
     int start_time;
     int completion_time;
@@ -64,6 +96,13 @@ typedef struct ScheduleResult {
     int segment_count;
     int segment_capacity;
     bool timeline_failed;
+    IOEvent *io_events;
+    int io_event_count;
+    int io_event_capacity;
+    int total_time;
+    int cpu_busy_time;
+    double cpu_utilization;
+    double throughput;
     double avg_waiting_time;
     double avg_turnaround_time;
     double avg_response_time;
@@ -88,6 +127,17 @@ void schedule_priority_preemptive(const Process *input, int n, int aging_interva
 /* Utilidades de Planificación */
 int load_processes_from_json(const char *filepath, Process *out_procs, int max_procs);
 TimelineSegment *append_timeline_segment(ScheduleResult *res);
+IOEvent *append_io_event(ScheduleResult *res);
+void record_cpu_tick(ScheduleResult *res, const Process *p, int start, int end);
+void record_io_event(ScheduleResult *res, const Process *p, int time, IOEventType type, int duration);
+void init_schedule_result(ScheduleResult *out, const char *algo, int quantum,
+                          int aging_interval, const Process *input, int n);
+void finalize_schedule_metrics(ScheduleResult *out);
+int advance_idle_to_next_event(Process *processes, int n, int current_time);
+bool advance_process_after_burst(ScheduleResult *out, Process *p, int current_time,
+                                 int *completed, bool from_io);
+void process_io_completions(ScheduleResult *out, int current_time, int *completed, Queue *ready_queue);
+void process_new_arrivals(ScheduleResult *out, int current_time, Queue *ready_queue);
 void free_schedule_result(ScheduleResult *res);
 void print_schedule_json(const ScheduleResult *res, const char *out_filepath);
 
