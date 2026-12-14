@@ -1,5 +1,5 @@
 /**
- * YaKcheOS - Desktop Window Manager & OS Shell (Sprint 1 - T1.2)
+ * YacheOS - Desktop Window Manager & OS Shell (Sprint 1 - T1.2)
  * Autor: Integrante 1 (Líder Técnico & Orquestador Web)
  * Gestiona ventanas flotantes, arrastre suave, minimizar, maximizar, cerrar y barra de tareas.
  */
@@ -565,9 +565,11 @@ class TaskManager {
       });
     }
 
-    // Cabeceras ordenables
+    // Cabeceras ordenables (T1.5): clic y teclado, con indicador de dirección
     document.querySelectorAll('#table-processes th.sortable-th').forEach((th) => {
-      th.addEventListener('click', () => {
+      th.tabIndex = 0;
+      th.setAttribute('role', 'button');
+      const sortBy = () => {
         const col = th.getAttribute('data-sort');
         if (this.sortCol === col) {
           this.sortAsc = !this.sortAsc;
@@ -577,7 +579,28 @@ class TaskManager {
         }
         this.sortProcesses();
         this.renderTable();
+        this.updateSortIndicators();
+      };
+      th.addEventListener('click', sortBy);
+      th.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          sortBy();
+        }
       });
+    });
+    this.updateSortIndicators();
+  }
+
+  // Refleja la columna y dirección activas en el DOM y en lectores de pantalla.
+  updateSortIndicators() {
+    document.querySelectorAll('#table-processes th.sortable-th').forEach((th) => {
+      const active = th.getAttribute('data-sort') === this.sortCol;
+      th.setAttribute('aria-sort', active ? (this.sortAsc ? 'ascending' : 'descending') : 'none');
+      const icon = th.querySelector('.sort-icon');
+      if (!icon) return;
+      icon.textContent = active ? (this.sortAsc ? '▲' : '▼') : '▲▼';
+      icon.classList.toggle('active', active);
     });
   }
 

@@ -1,6 +1,6 @@
-# YaKcheOS — primera mitad funcional
+# YacheOS — primera mitad funcional
 
-Simulador web de los módulos M1 (procesos, hilos y CPU), M2 (sincronización) y M3 (memoria). El alcance y los casos numéricos se definen en [el plan de sprints](plan_de_sprints_yakcheos_6_modulos.md). El servidor Go conserva el estado de la simulación; C calcula planificación, asignación y traducción de memoria; Python calcula y audita el reemplazo de páginas.
+Simulador web de los módulos M1 (procesos, hilos y CPU), M2 (sincronización) y M3 (memoria). El alcance y los casos numéricos se definen en [el plan de sprints](plan_de_sprints_yacheos_6_modulos.md). El servidor Go conserva el estado de la simulación; C calcula planificación, asignación y traducción de memoria; Python calcula y audita el reemplazo de páginas.
 
 ## Requisitos
 

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   YaKcheOS - Desktop Environment Styling (Sprint 1 - T1.2)
+   YacheOS - Desktop Environment Styling (Sprint 1 - T1.2)
    Design System: Glassmorphism, Deep Dark Navy Theme, Fluid Typography
    ========================================================================== */
 
@@ -854,10 +854,21 @@ html, body {
   color: #38bdf8;
 }
 
+.pm-table th.sortable-th:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: -2px;
+  color: #38bdf8;
+}
+
 .sort-icon {
   font-size: 0.65rem;
   margin-left: 4px;
-  opacity: 0.7;
+  opacity: 0.55;
+}
+
+.sort-icon.active {
+  opacity: 1;
+  color: #38bdf8;
 }
 
 /* Kill Button in Process Table */
