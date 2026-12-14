@@ -2,6 +2,8 @@
 
 Este documento detalla la arquitectura, el funcionamiento interno, los comandos de prueba y las validaciones del módulo de concurrencia y sincronización (`syncgo`), que forma parte de la infraestructura del servidor.
 
+La arquitectura integrada, el contrato de eventos HTTP, los casos de demostración y el guion técnico están en [concurrency.md](concurrency.md).
+
 ---
 
 ## 1. Comandos de Prueba y Resultados Esperados

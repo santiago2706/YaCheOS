@@ -10,9 +10,15 @@
 /server
 *.o
 bin/
+build/
 
 # Simulation runtime artifacts
 cpu_timeline.json
+
+# Binarios generados por src/core_c/Makefile fuera de bin/ y build/
+src/core_c/scheduler
+src/core_c/memory_cli
+src/core_c/process_demo
 
 
 # Test binary, built with `go test -c`
@@ -43,3 +49,10 @@ go.work.sum
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# Binarios generados por make en core_c y build/
+build/
+src/core_c/process_demo
+src/core_c/scheduler
+src/core_c/memory_cli
+src/core_c/vfs_cli

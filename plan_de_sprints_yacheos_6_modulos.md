@@ -1,13 +1,13 @@
-# YaKcheOS: Plan Maestro de Sprints y Guía de Tareas por Integrante
+# YacheOS: Plan Maestro de Sprints y Guía de Tareas por Integrante
 **Universidad Nacional de Ingeniería (UNI)**  
 **Facultad de Ingeniería Industrial y de Sistemas (FIIS) · Escuela Profesional de Ingeniería de Software**  
 **Curso:** SW407 - Sistemas Operativos (2026-II)  
 **Docente:** Mg. Ing. José Carlos García La Riva  
-**Proyecto:** YaKcheOS (Simulador Web de Sistema Operativo)  
+**Proyecto:** YacheOS (Simulador Web de Sistema Operativo)  
 **Equipo:** 4 Integrantes  
 **Stack de Desarrollo:** C (Core y Memoria), Go (Orquestación Web y Sincronización), Python (Reemplazo de Páginas, QA, Oráculo Teórico y Analítica)  
 
-**Descripción del proyecto:** YaKcheOS es un simulador educativo de sistema operativo que se utiliza desde el navegador. Permite cargar procesos, ejecutar algoritmos de planificación, observar la memoria, analizar la sincronización y, en los siguientes sprints, trabajar con archivos virtuales, dispositivos de E/S, seguridad y comunicación entre nodos. El escritorio y la terminal son interfaces para explorar estos módulos; los resultados se representan mediante estados, trazas, mapas de memoria y métricas verificables.
+**Descripción del proyecto:** YacheOS es un simulador educativo de sistema operativo que se utiliza desde el navegador. Permite cargar procesos, ejecutar algoritmos de planificación, observar la memoria, analizar la sincronización y, en los siguientes sprints, trabajar con archivos virtuales, dispositivos de E/S, seguridad y comunicación entre nodos. El escritorio y la terminal son interfaces para explorar estos módulos; los resultados se representan mediante estados, trazas, mapas de memoria y métricas verificables.
 
 **Documento de referencia:** `Propuesta_Proyecto_SW407 (2).pdf`, secciones IV (seis módulos), V (entregas) y VI (rúbrica).
 
@@ -63,7 +63,7 @@
 
 ### 1.3 Estructura del Repositorio Compartido
 ```text
-yakcheos/
+yacheos/
 ├── cmd/
 │   └── server/             <- [Rol 1: Go] main.go del servidor web y handlers API
 ├── src/
@@ -214,7 +214,7 @@ Las duraciones se mantienen en minutos de tiempo **simulado**; no representan cu
     * Comportamiento responsivo y visualmente limpio; el objetivo de fluidez de 60 FPS se revisa en el entorno de prueba. Su refinamiento puede cerrarse en Sprint 5 sin retrasar los módulos M1–M3.
 
 * **Tarea T1.3: Emulador de Terminal CLI en Web (Taller Semana 2)**
-  * *Qué harás:* Crear la ventana de Terminal con pantalla negra y prompt `yakcheos:~$`. Debe recibir comandos por teclado y despachar acciones del laboratorio de la Semana 2:
+  * *Qué harás:* Crear la ventana de Terminal con pantalla negra y prompt `yacheos:~$`. Debe recibir comandos por teclado y despachar acciones del laboratorio de la Semana 2:
     * `help`: Lista los comandos disponibles.
     * `clear`: Limpia la pantalla.
     * `ps`: Muestra la lista de procesos activos.
@@ -487,7 +487,7 @@ La segunda fase conserva las funcionalidades restantes del plan y completa los c
   * *DoD:* Recuperar exactamente los bytes originales; mostrar que el contenido cifrado difiere y que una clave incorrecta falla. Guardar en el informe la secuencia reproducible y la diferencia entre clave compartida y par pública/privada.
 
 * **Tarea S4.8 (Roles 3 y 4; revisión del equipo): Nociones de Virtualización (M5)**
-  * *Detalle:* Añadir una tabla VM vs. contenedor sobre kernel, aislamiento y recursos, y explicar dónde se ejecuta YaKcheOS. El simulador representa mecanismos de SO; no constituye por sí mismo una VM ni un hipervisor.
+  * *Detalle:* Añadir una tabla VM vs. contenedor sobre kernel, aislamiento y recursos, y explicar dónde se ejecuta YacheOS. El simulador representa mecanismos de SO; no constituye por sí mismo una VM ni un hipervisor.
   * *DoD:* Comparación conceptual y diagrama sencillo incorporados al informe. La propuesta exige nociones, no construir un hipervisor ni un sistema de contenedores.
 
 ### 4.3 Sprint 5 (19/11–09/12): Sistemas Distribuidos, Estrés y Sustentación (M6 y Cierre)

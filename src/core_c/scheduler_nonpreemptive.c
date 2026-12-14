@@ -1,161 +1,113 @@
 #include "pcb.h"
-#include <string.h>
 
-static void init_result(const char *algo, const Process *input, int n, ScheduleResult *out) {
-    memset(out, 0, sizeof(ScheduleResult));
-    strncpy(out->algorithm, algo, sizeof(out->algorithm) - 1);
-    out->process_count = n;
-    for (int i = 0; i < n; i++) {
-        out->processes[i] = input[i];
-        out->processes[i].remaining_time = input[i].burst_time;
-        out->processes[i].effective_priority = input[i].priority;
-        out->processes[i].state = STATE_NEW;
-        out->processes[i].start_time = -1;
-        out->processes[i].completion_time = 0;
-        out->processes[i].waiting_time = 0;
-        out->processes[i].turnaround_time = 0;
-        out->processes[i].response_time = 0;
-        out->processes[i].wait_ticks_since_boost = 0;
+typedef enum {
+    POLICY_FCFS = 0,
+    POLICY_SJF = 1,
+    POLICY_PRIORITY_NP = 2
+} NonPreemptivePolicy;
+
+static bool is_better_candidate(const Process *cand, const Process *best, NonPreemptivePolicy policy) {
+    if (policy == POLICY_FCFS) {
+        if (cand->ready_since != best->ready_since) {
+            return cand->ready_since < best->ready_since;
+        }
+        return cand->pid < best->pid;
     }
+    if (policy == POLICY_SJF) {
+        if (cand->current_burst_remaining != best->current_burst_remaining) {
+            return cand->current_burst_remaining < best->current_burst_remaining;
+        }
+        if (cand->ready_since != best->ready_since) {
+            return cand->ready_since < best->ready_since;
+        }
+        return cand->pid < best->pid;
+    }
+    /* POLICY_PRIORITY_NP */
+    if (cand->priority != best->priority) {
+        return cand->priority < best->priority;
+    }
+    if (cand->ready_since != best->ready_since) {
+        return cand->ready_since < best->ready_since;
+    }
+    return cand->pid < best->pid;
 }
 
-static void compute_averages(ScheduleResult *out) {
-    double total_wait = 0.0, total_turn = 0.0, total_resp = 0.0;
+static int pick_next_ready(const ScheduleResult *out, NonPreemptivePolicy policy) {
+    int best = -1;
     for (int i = 0; i < out->process_count; i++) {
-        Process *p = &out->processes[i];
-        p->turnaround_time = p->completion_time - p->arrival_time;
-        p->waiting_time = p->turnaround_time - p->burst_time;
-        p->response_time = p->start_time - p->arrival_time;
-        total_wait += p->waiting_time;
-        total_turn += p->turnaround_time;
-        total_resp += p->response_time;
+        const Process *p = &out->processes[i];
+        if (p->state == STATE_READY) {
+            if (best == -1 || is_better_candidate(p, &out->processes[best], policy)) {
+                best = i;
+            }
+        }
     }
-    if (out->process_count > 0) {
-        out->avg_waiting_time = total_wait / out->process_count;
-        out->avg_turnaround_time = total_turn / out->process_count;
-        out->avg_response_time = total_resp / out->process_count;
-    }
+    return best;
 }
 
-static void record_segment(ScheduleResult *out, const Process *p, int start, int end) {
-    if (start >= end) return;
-    TimelineSegment *seg = append_timeline_segment(out);
-    if (!seg) return;
-    seg->pid = p->pid;
-    strncpy(seg->name, p->name, MAX_NAME_LEN - 1);
-    seg->start_time = start;
-    seg->end_time = end;
+static void run_nonpreemptive(const char *algo, NonPreemptivePolicy policy,
+                              const Process *input, int n, ScheduleResult *out) {
+    init_schedule_result(out, algo, 0, 0, input, n);
+    int current_time = 0;
+    int completed = 0;
+    Process *curr = NULL;
+
+    process_new_arrivals(out, current_time, NULL);
+
+    while (completed < out->process_count) {
+        if (curr == NULL) {
+            int idx = pick_next_ready(out, policy);
+            if (idx == -1) {
+                int next_t = advance_idle_to_next_event(out->processes, out->process_count, current_time);
+                if (next_t <= current_time) break;
+                current_time = next_t;
+                process_io_completions(out, current_time, &completed, NULL);
+                process_new_arrivals(out, current_time, NULL);
+                continue;
+            }
+            curr = &out->processes[idx];
+            curr->state = STATE_RUNNING;
+            if (curr->start_time == -1) {
+                curr->start_time = current_time;
+            }
+        }
+
+        /* Ejecutar 1 tick de CPU en paralelo con los contadores de E/S en BLOCKED */
+        record_cpu_tick(out, curr, current_time, current_time + 1);
+        out->cpu_busy_time++;
+        curr->current_burst_remaining--;
+        curr->remaining_time--;
+
+        for (int i = 0; i < out->process_count; i++) {
+            if (out->processes[i].state == STATE_BLOCKED) {
+                out->processes[i].current_burst_remaining--;
+            }
+        }
+
+        current_time++;
+        process_io_completions(out, current_time, &completed, NULL);
+        process_new_arrivals(out, current_time, NULL);
+
+        if (curr->current_burst_remaining == 0) {
+            if (!advance_process_after_burst(out, curr, current_time, &completed, false)) {
+                curr = NULL;
+            } else {
+                curr->state = STATE_RUNNING;
+            }
+        }
+    }
+
+    finalize_schedule_metrics(out);
 }
 
 void schedule_fcfs(const Process *input, int n, ScheduleResult *out) {
-    init_result("FCFS", input, n, out);
-    int completed = 0;
-    int current_time = 0;
-
-    while (completed < n) {
-        int idx = -1;
-        for (int i = 0; i < n; i++) {
-            Process *p = &out->processes[i];
-            if (p->state != STATE_TERMINATED && p->arrival_time <= current_time) {
-                if (idx == -1 ||
-                    p->arrival_time < out->processes[idx].arrival_time ||
-                    (p->arrival_time == out->processes[idx].arrival_time && p->pid < out->processes[idx].pid)) {
-                    idx = i;
-                }
-            }
-        }
-        if (idx == -1) {
-            current_time++;
-            continue;
-        }
-        Process *p = &out->processes[idx];
-        p->state = STATE_RUNNING;
-        p->start_time = current_time;
-        int start = current_time;
-        current_time += p->burst_time;
-        p->remaining_time = 0;
-        p->completion_time = current_time;
-        p->state = STATE_TERMINATED;
-        record_segment(out, p, start, current_time);
-        completed++;
-    }
-    compute_averages(out);
+    run_nonpreemptive("FCFS", POLICY_FCFS, input, n, out);
 }
 
 void schedule_sjf(const Process *input, int n, ScheduleResult *out) {
-    init_result("SJF", input, n, out);
-    int completed = 0;
-    int current_time = 0;
-
-    while (completed < n) {
-        int idx = -1;
-        for (int i = 0; i < n; i++) {
-            Process *p = &out->processes[i];
-            if (p->state != STATE_TERMINATED && p->arrival_time <= current_time) {
-                if (idx == -1 ||
-                    p->burst_time < out->processes[idx].burst_time ||
-                    (p->burst_time == out->processes[idx].burst_time &&
-                     p->arrival_time < out->processes[idx].arrival_time) ||
-                    (p->burst_time == out->processes[idx].burst_time &&
-                     p->arrival_time == out->processes[idx].arrival_time &&
-                     p->pid < out->processes[idx].pid)) {
-                    idx = i;
-                }
-            }
-        }
-        if (idx == -1) {
-            current_time++;
-            continue;
-        }
-        Process *p = &out->processes[idx];
-        p->state = STATE_RUNNING;
-        p->start_time = current_time;
-        int start = current_time;
-        current_time += p->burst_time;
-        p->remaining_time = 0;
-        p->completion_time = current_time;
-        p->state = STATE_TERMINATED;
-        record_segment(out, p, start, current_time);
-        completed++;
-    }
-    compute_averages(out);
+    run_nonpreemptive("SJF", POLICY_SJF, input, n, out);
 }
 
 void schedule_priority_nonpreemptive(const Process *input, int n, ScheduleResult *out) {
-    init_result("PRIORITY", input, n, out);
-    int completed = 0;
-    int current_time = 0;
-
-    while (completed < n) {
-        int idx = -1;
-        for (int i = 0; i < n; i++) {
-            Process *p = &out->processes[i];
-            if (p->state != STATE_TERMINATED && p->arrival_time <= current_time) {
-                if (idx == -1 ||
-                    p->priority < out->processes[idx].priority ||
-                    (p->priority == out->processes[idx].priority &&
-                     p->arrival_time < out->processes[idx].arrival_time) ||
-                    (p->priority == out->processes[idx].priority &&
-                     p->arrival_time == out->processes[idx].arrival_time &&
-                     p->pid < out->processes[idx].pid)) {
-                    idx = i;
-                }
-            }
-        }
-        if (idx == -1) {
-            current_time++;
-            continue;
-        }
-        Process *p = &out->processes[idx];
-        p->state = STATE_RUNNING;
-        p->start_time = current_time;
-        int start = current_time;
-        current_time += p->burst_time;
-        p->remaining_time = 0;
-        p->completion_time = current_time;
-        p->state = STATE_TERMINATED;
-        record_segment(out, p, start, current_time);
-        completed++;
-    }
-    compute_averages(out);
+    run_nonpreemptive("PRIORITY", POLICY_PRIORITY_NP, input, n, out);
 }
