@@ -39,3 +39,4 @@ jobs:
         run: |
           node --check web/js/app.js
           node --check web/js/terminal.js
+          node --check web/js/editor.js
