@@ -67,6 +67,20 @@ node --check web/js/terminal.js
 
 ---
 
+## Resultados medidos (13/12/2026)
+
+| Criterio | Medición |
+|---|---|
+| Arranque del servidor compilado (T1.1) | `GET /` respondió **200 en 27 ms** (DoD: < 1 s) |
+| Fluidez del escritorio (T1.2) | **58 FPS** con 3 ventanas abiertas, `p95 = 16.8 ms`, 2 frames > 20 ms en 1.03 s |
+| Prompt de terminal (T1.3) | `yakcheos:~$` exacto, verificado en el navegador |
+| Consola del navegador | 0 errores tras compilar los motores C |
+| `/api/v1/simulation` | HTTP 200 con FCFS, 4 procesos y 448 KB libres |
+
+> Requisito previo: `make -C src/core_c all`. Sin ese paso el endpoint de
+> simulación responde 503 porque `findBinary("memory_cli")` no encuentra el
+> motor; no es un fallo del servidor Go.
+
 ## Suite completa
 
 ```bash
