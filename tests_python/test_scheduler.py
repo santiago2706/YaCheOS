@@ -10,7 +10,7 @@ import pytest
 from ground_truth_semana4 import schedule
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_DIR = Path(os.environ.get("YAKCHEOS_CORE_C_DIR", ROOT / "src/core_c"))
+CORE_DIR = Path(os.environ.get("YACHEOS_CORE_C_DIR", ROOT / "src/core_c"))
 SPLIT_SOURCES = [CORE_DIR / file for file in
                  ("queue.c", "scheduler_nonpreemptive.c", "scheduler_preemptive.c")]
 SOURCES = [CORE_DIR / "scheduler.c"] + (SPLIT_SOURCES if any(path.exists() for path in SPLIT_SOURCES) else [])

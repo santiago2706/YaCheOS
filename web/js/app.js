@@ -1,5 +1,5 @@
 /**
- * YaKcheOS - Desktop Window Manager & OS Shell (Sprint 1 - T1.2)
+ * YacheOS - Desktop Window Manager & OS Shell (Sprint 1 - T1.2)
  * Autor: Integrante 1 (Líder Técnico & Orquestador Web)
  * Gestiona ventanas flotantes, arrastre suave, minimizar, maximizar, cerrar y barra de tareas.
  */
