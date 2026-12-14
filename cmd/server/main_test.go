@@ -35,6 +35,81 @@ func TestRootEndpointReturns200(t *testing.T) {
 	}
 }
 
+// TestResolveBaseDirContainsWebIndex verifica que el servidor localiza la raíz
+// del proyecto aunque se ejecute desde cmd/server (DoD T1.1).
+func TestResolveBaseDirContainsWebIndex(t *testing.T) {
+	baseDir := resolveBaseDir()
+	if _, err := os.Stat(filepath.Join(baseDir, "web", "index.html")); err != nil {
+		t.Fatalf("resolveBaseDir()=%q no contiene web/index.html: %v", baseDir, err)
+	}
+}
+
+// TestStaticFrontendAssetsAreServed comprueba que todos los archivos estáticos
+// declarados en Sprint 1 se sirven con HTTP 200 y el Content-Type correcto (T1.1).
+func TestStaticFrontendAssetsAreServed(t *testing.T) {
+	baseDir := resolveBaseDir()
+	router := setupRouter(filepath.Join(baseDir, "web"), filepath.Join(baseDir, "data"), baseDir)
+
+	cases := []struct {
+		path        string
+		contentType string
+	}{
+		{"/", "text/html"},
+		{"/css/desktop.css", "text/css"},
+		{"/css/terminal.css", "text/css"},
+		{"/js/app.js", "javascript"},
+		{"/js/terminal.js", "javascript"},
+	}
+
+	for _, tc := range cases {
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, tc.path, nil))
+
+		if rr.Code != http.StatusOK {
+			t.Errorf("%s: se esperaba HTTP 200, se obtuvo %d", tc.path, rr.Code)
+			continue
+		}
+		if rr.Body.Len() == 0 {
+			t.Errorf("%s: respuesta vacía", tc.path)
+		}
+		if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, tc.contentType) {
+			t.Errorf("%s: Content-Type %q no contiene %q", tc.path, ct, tc.contentType)
+		}
+	}
+}
+
+// TestDataContractIsServed verifica que la terminal puede leer los contratos JSON
+// publicados bajo /data (T1.3).
+func TestDataContractIsServed(t *testing.T) {
+	baseDir := resolveBaseDir()
+	router := setupRouter(filepath.Join(baseDir, "web"), filepath.Join(baseDir, "data"), baseDir)
+
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/data/procesos_semana4.json", nil))
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("se esperaba HTTP 200 para /data/procesos_semana4.json, se obtuvo %d", rr.Code)
+	}
+	var payload any
+	if err := json.Unmarshal(rr.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("el contrato servido no es JSON válido: %v", err)
+	}
+}
+
+// TestUnknownAPIRouteReturns404 garantiza que una ruta inexistente no devuelve
+// la página de bienvenida por accidente (T1.1).
+func TestUnknownAPIRouteReturns404(t *testing.T) {
+	baseDir := resolveBaseDir()
+	router := setupRouter(filepath.Join(baseDir, "web"), filepath.Join(baseDir, "data"), baseDir)
+
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/inexistente", nil))
+
+	if rr.Code != http.StatusNotFound {
+		t.Errorf("se esperaba HTTP 404, se obtuvo %d", rr.Code)
+	}
+}
+
 func TestHealthEndpointReturns200AndBetaVersion(t *testing.T) {
 	baseDir := resolveBaseDir()
 	webDir := filepath.Join(baseDir, "web")
