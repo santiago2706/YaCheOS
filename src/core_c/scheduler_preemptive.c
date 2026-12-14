@@ -1,158 +1,99 @@
 #include "pcb.h"
-#include <string.h>
-
-static void append_or_extend_segment(ScheduleResult *out, const Process *p, int start, int end) {
-    if (start >= end) return;
-    if (out->segment_count > 0) {
-        TimelineSegment *last = &out->segments[out->segment_count - 1];
-        if (last->pid == p->pid && last->end_time == start) {
-            last->end_time = end;
-            return;
-        }
-    }
-    TimelineSegment *seg = append_timeline_segment(out);
-    if (!seg) return;
-    seg->pid = p->pid;
-    memcpy(seg->name, p->name, sizeof(seg->name));
-    seg->name[sizeof(seg->name) - 1] = '\0';
-    seg->start_time = start;
-    seg->end_time = end;
-}
-
-static void finalize_metrics(ScheduleResult *out) {
-    double total_wait = 0.0, total_turn = 0.0, total_resp = 0.0;
-    for (int i = 0; i < out->process_count; i++) {
-        Process *p = &out->processes[i];
-        p->turnaround_time = p->completion_time - p->arrival_time;
-        p->waiting_time = p->turnaround_time - p->burst_time;
-        p->response_time = p->start_time - p->arrival_time;
-        total_wait += p->waiting_time;
-        total_turn += p->turnaround_time;
-        total_resp += p->response_time;
-    }
-    if (out->process_count > 0) {
-        out->avg_waiting_time = total_wait / out->process_count;
-        out->avg_turnaround_time = total_turn / out->process_count;
-        out->avg_response_time = total_resp / out->process_count;
-    }
-}
-
-/* La cola RR debe reflejar el instante de llegada, no el orden del JSON. */
-static void enqueue_arrivals(Queue *ready, Process *processes, int n,
-                             int current_time, bool *in_queue) {
-    for (;;) {
-        int next = -1;
-        for (int i = 0; i < n; i++) {
-            Process *p = &processes[i];
-            if (in_queue[i] || p->state == STATE_TERMINATED ||
-                p->arrival_time > current_time) continue;
-            if (next == -1 || p->arrival_time < processes[next].arrival_time ||
-                (p->arrival_time == processes[next].arrival_time && p->pid < processes[next].pid)) {
-                next = i;
-            }
-        }
-        if (next == -1) break;
-        processes[next].state = STATE_READY;
-        queue_enqueue(ready, &processes[next]);
-        in_queue[next] = true;
-    }
-}
 
 void schedule_rr(const Process *input, int n, int quantum, ScheduleResult *out) {
     if (quantum <= 0) quantum = 4;
-    memset(out, 0, sizeof(ScheduleResult));
-    strncpy(out->algorithm, "RR", sizeof(out->algorithm) - 1);
-    out->quantum = quantum;
-    out->process_count = n;
-
-    bool in_queue[MAX_PROCESSES] = {false};
-    for (int i = 0; i < n; i++) {
-        out->processes[i] = input[i];
-        out->processes[i].remaining_time = input[i].burst_time;
-        out->processes[i].effective_priority = input[i].priority;
-        out->processes[i].state = STATE_NEW;
-        out->processes[i].start_time = -1;
-    }
+    init_schedule_result(out, "RR", quantum, 0, input, n);
 
     Queue ready;
     queue_init(&ready);
     int current_time = 0;
     int completed = 0;
+    Process *curr = NULL;
+    int quantum_used = 0;
 
-    enqueue_arrivals(&ready, out->processes, n, current_time, in_queue);
+    process_new_arrivals(out, current_time, &ready);
 
-    while (completed < n) {
-        if (queue_is_empty(&ready)) {
-            current_time++;
-            enqueue_arrivals(&ready, out->processes, n, current_time, in_queue);
-            continue;
+    while (completed < out->process_count) {
+        if (curr == NULL) {
+            if (queue_is_empty(&ready)) {
+                int next_t = advance_idle_to_next_event(out->processes, out->process_count, current_time);
+                if (next_t <= current_time) break;
+                current_time = next_t;
+                process_io_completions(out, current_time, &completed, &ready);
+                process_new_arrivals(out, current_time, &ready);
+                continue;
+            }
+            curr = queue_dequeue(&ready);
+            curr->state = STATE_RUNNING;
+            quantum_used = 0;
+            if (curr->start_time == -1) {
+                curr->start_time = current_time;
+            }
         }
 
-        Process *curr = queue_dequeue(&ready);
-        curr->state = STATE_RUNNING;
-        if (curr->start_time == -1) {
-            curr->start_time = current_time;
+        /* Ejecutar 1 tick de CPU en paralelo con los procesos bloqueados en E/S */
+        record_cpu_tick(out, curr, current_time, current_time + 1);
+        out->cpu_busy_time++;
+        curr->current_burst_remaining--;
+        curr->remaining_time--;
+        quantum_used++;
+
+        for (int i = 0; i < out->process_count; i++) {
+            if (out->processes[i].state == STATE_BLOCKED) {
+                out->processes[i].current_burst_remaining--;
+            }
         }
 
-        int slice = (curr->remaining_time < quantum) ? curr->remaining_time : quantum;
-        int start = current_time;
-        current_time += slice;
-        curr->remaining_time -= slice;
-        append_or_extend_segment(out, curr, start, current_time);
+        current_time++;
 
-        /* Regla del contrato: encolar llegadas ocurridas hasta el final del quantum antes de reinsertar */
-        enqueue_arrivals(&ready, out->processes, n, current_time, in_queue);
+        /* Interrupciones de fin de E/S y nuevas llegadas se encolan antes de reinsertar por quantum */
+        process_io_completions(out, current_time, &completed, &ready);
+        process_new_arrivals(out, current_time, &ready);
 
-        if (curr->remaining_time == 0) {
-            curr->state = STATE_TERMINATED;
-            curr->completion_time = current_time;
-            completed++;
-        } else {
+        if (curr->current_burst_remaining == 0) {
+            if (!advance_process_after_burst(out, curr, current_time, &completed, false)) {
+                curr = NULL;
+                quantum_used = 0;
+            } else if (quantum_used >= quantum) {
+                curr->state = STATE_READY;
+                queue_enqueue(&ready, curr);
+                curr = NULL;
+                quantum_used = 0;
+            } else {
+                curr->state = STATE_RUNNING;
+            }
+        } else if (quantum_used >= quantum) {
             curr->state = STATE_READY;
             queue_enqueue(&ready, curr);
+            curr = NULL;
+            quantum_used = 0;
         }
     }
 
     queue_clear(&ready);
-    finalize_metrics(out);
+    finalize_schedule_metrics(out);
 }
 
 void schedule_priority_preemptive(const Process *input, int n, int aging_interval, ScheduleResult *out) {
-    memset(out, 0, sizeof(ScheduleResult));
-    strncpy(out->algorithm, (aging_interval > 0) ? "PRIORITY_PREEMPTIVE_AGING" : "PRIORITY_PREEMPTIVE",
-            sizeof(out->algorithm) - 1);
-    out->aging_interval = aging_interval;
-    out->process_count = n;
-
-    for (int i = 0; i < n; i++) {
-        out->processes[i] = input[i];
-        out->processes[i].remaining_time = input[i].burst_time;
-        out->processes[i].effective_priority = input[i].priority;
-        out->processes[i].state = STATE_NEW;
-        out->processes[i].start_time = -1;
-        out->processes[i].wait_ticks_since_boost = 0;
-    }
+    const char *algo_name = (aging_interval > 0) ? "PRIORITY_PREEMPTIVE_AGING" : "PRIORITY_PREEMPTIVE";
+    init_schedule_result(out, algo_name, 0, aging_interval, input, n);
 
     int current_time = 0;
     int completed = 0;
 
-    while (completed < n) {
-        for (int i = 0; i < n; i++) {
-            if (out->processes[i].state == STATE_NEW && out->processes[i].arrival_time <= current_time) {
-                out->processes[i].state = STATE_READY;
-            }
-        }
+    process_new_arrivals(out, current_time, NULL);
 
+    while (completed < out->process_count) {
         int best = -1;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < out->process_count; i++) {
             Process *p = &out->processes[i];
-            if (p->state != STATE_TERMINATED && p->arrival_time <= current_time) {
+            if (p->state == STATE_READY) {
                 if (best == -1 ||
                     p->effective_priority < out->processes[best].effective_priority ||
                     (p->effective_priority == out->processes[best].effective_priority &&
-                     p->arrival_time < out->processes[best].arrival_time) ||
+                     p->ready_since < out->processes[best].ready_since) ||
                     (p->effective_priority == out->processes[best].effective_priority &&
-                     p->arrival_time == out->processes[best].arrival_time &&
+                     p->ready_since == out->processes[best].ready_since &&
                      p->pid < out->processes[best].pid)) {
                     best = i;
                 }
@@ -160,7 +101,11 @@ void schedule_priority_preemptive(const Process *input, int n, int aging_interva
         }
 
         if (best == -1) {
-            current_time++;
+            int next_t = advance_idle_to_next_event(out->processes, out->process_count, current_time);
+            if (next_t <= current_time) break;
+            current_time = next_t;
+            process_io_completions(out, current_time, &completed, NULL);
+            process_new_arrivals(out, current_time, NULL);
             continue;
         }
 
@@ -171,15 +116,16 @@ void schedule_priority_preemptive(const Process *input, int n, int aging_interva
         }
 
         /* Ejecutar 1 tick */
-        append_or_extend_segment(out, curr, current_time, current_time + 1);
+        record_cpu_tick(out, curr, current_time, current_time + 1);
+        out->cpu_busy_time++;
+        curr->current_burst_remaining--;
         curr->remaining_time--;
         curr->wait_ticks_since_boost = 0;
 
-        /* Envejecimiento (aging) para los procesos que esperaron en READY durante este tick */
+        /* Envejecimiento (aging) solo para procesos esperando en READY durante este tick */
         if (aging_interval > 0) {
-            for (int i = 0; i < n; i++) {
-                if (i != best && out->processes[i].state == STATE_READY &&
-                    out->processes[i].arrival_time <= current_time) {
+            for (int i = 0; i < out->process_count; i++) {
+                if (i != best && out->processes[i].state == STATE_READY) {
                     out->processes[i].wait_ticks_since_boost++;
                     if (out->processes[i].wait_ticks_since_boost >= aging_interval) {
                         if (out->processes[i].effective_priority > 1) {
@@ -191,15 +137,23 @@ void schedule_priority_preemptive(const Process *input, int n, int aging_interva
             }
         }
 
+        /* Avanzar E/S en paralelo para procesos BLOCKED */
+        for (int i = 0; i < out->process_count; i++) {
+            if (out->processes[i].state == STATE_BLOCKED) {
+                out->processes[i].current_burst_remaining--;
+            }
+        }
+
         current_time++;
-        if (curr->remaining_time == 0) {
-            curr->state = STATE_TERMINATED;
-            curr->completion_time = current_time;
-            completed++;
+        process_io_completions(out, current_time, &completed, NULL);
+        process_new_arrivals(out, current_time, NULL);
+
+        if (curr->current_burst_remaining == 0) {
+            advance_process_after_burst(out, curr, current_time, &completed, false);
         } else {
             curr->state = STATE_READY;
         }
     }
 
-    finalize_metrics(out);
+    finalize_schedule_metrics(out);
 }
