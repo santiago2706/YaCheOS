@@ -1,5 +1,6 @@
 """S4.4: oráculo RR con E/S frente al motor C y reproducibilidad del benchmark."""
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -123,3 +124,18 @@ def test_invalid_inputs_are_rejected():
 def test_chart_escapes_labels():
     svg = render_line_chart("A <b>", "y & z", [("<script>", "#000", False, [(1, 1.0), (2, 2.0)])])
     assert "<script>" not in svg and "&lt;script&gt;" in svg and "A &lt;b&gt;" in svg
+
+
+@pytest.mark.parametrize("bursts", [[cpu(3), {"type": "IO", "duration": 0}],
+                                    [cpu(3), {"type": "DISK", "duration": 2}, cpu(1)],
+                                    [io(3)], []],
+                         ids=["duracion_cero", "tipo_desconocido", "sin_cpu", "vacia"])
+def test_c_rejects_malformed_bursts_without_result(binary, tmp_path, bursts):
+    source = tmp_path / "malformed.json"
+    output = tmp_path / "cpu_timeline.json"
+    source.write_text(json.dumps([{"pid": 1, "arrival_time": 0, "burst_time": 5, "bursts": bursts}]),
+                      encoding="utf-8")
+    completed = subprocess.run([str(binary), "--algo", "RR", "--file", str(source), "--out", str(output)],
+                               capture_output=True, text=True, timeout=30)
+    assert completed.returncode != 0
+    assert not completed.stdout and not output.exists()
