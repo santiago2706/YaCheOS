@@ -378,10 +378,21 @@ class WindowManager {
       const targetWinId = icon.getAttribute('data-window-target');
       if (!targetWinId) return;
 
-      icon.addEventListener('click', () => {
+      const activate = () => {
         document.querySelectorAll('.desktop-icon').forEach((i) => i.classList.remove('selected'));
         icon.classList.add('selected');
         this.openWindow(targetWinId);
+      };
+
+      icon.addEventListener('click', activate);
+
+      // Los iconos son enfocables (tabindex=0): Enter y Espacio deben abrir la
+      // ventana igual que un clic, para no dejar el escritorio inaccesible por teclado.
+      icon.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          e.preventDefault();
+          activate();
+        }
       });
     });
 
