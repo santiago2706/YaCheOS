@@ -47,7 +47,7 @@ node --check web/js/app.js
 
 | Criterio | Estado | Evidencia |
 |---|---|---|
-| Prompt exacto `yakcheos:~$` y pantalla oscura | Cumple | `#terminal-input`, `.terminal-screen` |
+| Prompt exacto `yacheos:~$` y pantalla oscura | Cumple | `#terminal-input`, `.terminal-screen` |
 | `help`, `clear`, `ps`, `run <algo> <archivo.json>` | Cumple | `executeCommand` en `web/js/terminal.js` |
 | `ls`, `mkdir`, `cat` reconocidos (VFS en Sprint 3) | Cumple | Mensajes `[Aviso VFS]` |
 | Historial con flechas arriba/abajo | Cumple | `handleKeyDown` |
@@ -73,7 +73,7 @@ node --check web/js/terminal.js
 |---|---|
 | Arranque del servidor compilado (T1.1) | `GET /` respondió **200 en 27 ms** (DoD: < 1 s) |
 | Fluidez del escritorio (T1.2) | **58 FPS** con 3 ventanas abiertas, `p95 = 16.8 ms`, 2 frames > 20 ms en 1.03 s |
-| Prompt de terminal (T1.3) | `yakcheos:~$` exacto, verificado en el navegador |
+| Prompt de terminal (T1.3) | `yacheos:~$` exacto, verificado en el navegador |
 | Consola del navegador | 0 errores tras compilar los motores C |
 | `/api/v1/simulation` | HTTP 200 con FCFS, 4 procesos y 448 KB libres |
 
