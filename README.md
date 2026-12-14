@@ -1,6 +1,6 @@
-# YaKcheOS — primera mitad funcional
+# YacheOS — primera mitad funcional
 
-Simulador web de los módulos M1 (procesos, hilos y CPU), M2 (sincronización) y M3 (memoria). El alcance y los casos numéricos se definen en [el plan de sprints](plan_de_sprints_yakcheos_6_modulos.md). El servidor Go conserva el estado de la simulación; C calcula planificación, asignación y traducción de memoria; Python calcula y audita el reemplazo de páginas.
+Simulador web de los módulos M1 (procesos, hilos y CPU), M2 (sincronización), M3 (memoria) y del VFS de M4. El alcance y los casos numéricos se definen en [el plan de sprints](plan_de_sprints_yacheos_6_modulos.md). El servidor Go conserva el estado de la simulación; C calcula planificación, asignación y traducción de memoria; Python calcula y audita el reemplazo de páginas.
 
 ## Requisitos
 
@@ -21,6 +21,7 @@ New-Item -ItemType Directory -Path bin -Force | Out-Null
 gcc -std=c11 -Wall -Wextra -Werror -O2 -o bin/scheduler.exe src/core_c/queue.c src/core_c/scheduler_nonpreemptive.c src/core_c/scheduler_preemptive.c src/core_c/scheduler.c
 gcc -std=c11 -Wall -Wextra -Werror -O2 -o bin/memory_translate.exe src/core_c/memory_translate.c
 gcc -std=c11 -Wall -Wextra -Werror -O2 -DCORE_ENGINE_UNIFIED -o bin/memory_cli.exe src/core_c/queue.c src/core_c/scheduler_nonpreemptive.c src/core_c/scheduler_preemptive.c src/core_c/scheduler.c src/core_c/memory_contigous.c src/core_c/memory_paging.c src/core_c/memory_segmentation.c src/core_c/memory.c
+gcc -std=c11 -Wall -Wextra -Werror -O2 -o bin/vfs_cli.exe src/core_c/vfs_cli.c src/core_c/vfs.c
 ```
 
 Los binarios de `bin/` son locales y están ignorados por Git. Recompílalos después de cambiar las fuentes C. En Linux, `make` también genera `process_demo`.
@@ -56,6 +57,7 @@ Para comprobar carreras de Go: `go test -race ./src/sync_go ./cmd/server`. En Wi
 2. Ejecutar la demostración de dos hilos. En Linux/WSL, ejecutar también `fork/exec` y observar PID/PPID, recolección con `waitpid` y la diferencia frente al PCB simulado.
 3. En Sincronización, ejecutar productor-consumidor y los dos modos de filósofos; comprobar la alerta RAG y el reinicio.
 4. En MMU, traducir 10000 a 30480 y verificar segmentación válida y trap. En Reemplazo, comparar FIFO/LRU/Óptimo con el mismo patrón y marcos, abrir la traza por referencia y observar la anomalía de Belady (FIFO: 9 fallos con 3 marcos, 10 con 4).
+5. En la terminal, probar el VFS del Sprint 3: `mkdir docs`, `cd docs`, `write nota.txt hola`, `ls -l`, `cat nota.txt`, `cd ..`, `rm docs/nota.txt`. La ruta del prompt y el contenido persisten mientras el servidor siga activo. Detalle en [docs/sprint3_integrante1.md](docs/sprint3_integrante1.md).
 
 Las entradas de referencia están en `data/` y `tests_python/fixtures/`. Las trazas C, SVG e informe comparativo están en [docs/informe_tecnico_beta.md](docs/informe_tecnico_beta.md).
 

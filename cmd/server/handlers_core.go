@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"sync"
-	syncgo "yakcheos/src/sync_go"
+	syncgo "yacheos/src/sync_go"
 )
 
 // CoreHandlers gestiona los endpoints de integración con los motores C y Go.
@@ -25,6 +25,10 @@ type CoreHandlers struct {
 	task         *taskSimulation
 	philosophers *syncgo.DiningPhilosophers
 	buffer       *syncgo.BoundedBuffer
+	vfsMu        sync.Mutex
+	vfsDir       string
+	vfsImage     string
+	vfsCwd       string
 }
 
 // NewCoreHandlers inicializa los manejadores del núcleo.
@@ -142,7 +146,7 @@ func (h *CoreHandlers) HandleCPUSchedule(w http.ResponseWriter, r *http.Request)
 				req.Processes[i].Priority = 1
 			}
 		}
-		tmp, err := os.CreateTemp("", "yakcheos_procs_*.json")
+		tmp, err := os.CreateTemp("", "yacheos_procs_*.json")
 		if err == nil {
 			tempFile = tmp.Name()
 			_ = json.NewEncoder(tmp).Encode(req.Processes)

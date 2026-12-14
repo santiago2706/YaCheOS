@@ -1,13 +1,14 @@
 /**
- * YaKcheOS - Terminal Emulator CLI (Sprint 1 - T1.3)
+ * YacheOS - Terminal Emulator CLI (Sprint 1 - T1.3)
  * Autor: Integrante 1 (Líder Técnico & Orquestador Web)
- * Emulador de consola con prompt 'yakcheos:~$', historial con flechas y despacho de comandos del lab.
+ * Emulador de consola con prompt 'yacheos:~$', historial con flechas y despacho de comandos del lab.
  */
 
 class TerminalCLI {
   constructor() {
     this.history = [];
     this.historyIndex = -1;
+    this.cwd = '/';
     this.inputEl = document.getElementById('terminal-input');
     this.historyEl = document.getElementById('terminal-history');
     this.screenEl = document.getElementById('terminal-screen');
@@ -27,6 +28,37 @@ class TerminalCLI {
     }
 
     this.inputEl.addEventListener('keydown', (e) => this.handleKeyDown(e));
+    this.syncVfsCwd();
+  }
+
+  // Consulta el directorio de trabajo de la sesión del VFS (S3.3).
+  async syncVfsCwd() {
+    try {
+      const res = await fetch('/api/v1/vfs/cwd');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && typeof data.cwd === 'string') {
+        this.setCwd(data.cwd);
+      }
+    } catch (_) {
+      // Si el motor VFS no está disponible la terminal sigue funcionando.
+    }
+  }
+
+  setCwd(cwd) {
+    this.cwd = cwd || '/';
+    const label = this.cwd === '/' ? '~' : this.cwd;
+    const promptPath = document.querySelector('.terminal-prompt .prompt-path');
+    if (promptPath) {
+      promptPath.textContent = label;
+    }
+  }
+
+  promptHtml() {
+    const label = this.cwd === '/' ? '~' : this.cwd;
+    return `
+          <span class="prompt-user">yacheos</span><span class="prompt-colon">:</span><span class="prompt-path">${this.escapeHtml(label)}</span><span class="prompt-symbol">$</span>
+        `;
   }
 
   handleKeyDown(e) {
@@ -89,29 +121,35 @@ class TerminalCLI {
         break;
 
       case 'ls':
-        this.appendEntry(rawCmd, `
-<div class="term-cyan">cmd/   data/   docs/   src/   tests_python/   web/   go.mod   README.md</div>
-<div class="term-gray" style="margin-top:4px;">[Aviso VFS]: Sintaxis reconocida (Semana 2). La navegacion en profundidad se habilitara con el VFS en Sprint 3.</div>
-`);
+        this.handleVfsLs(rawCmd, args);
         break;
 
       case 'mkdir':
-        if (args.length === 0) {
-          this.appendEntry(rawCmd, `<span class="term-rose">mkdir: falta el operando de directorio. Uso: mkdir &lt;nombre&gt;</span>`);
-        } else {
-          this.appendEntry(rawCmd, `
-<span class="term-amber">Sintaxis de mkdir reconocida para '${this.escapeHtml(args[0])}'; no se creó un directorio.</span>
-<div class="term-gray">[Aviso VFS]: La persistencia en disco virtual se habilitara con el VFS en Sprint 3.</div>
-`);
-        }
+        this.handleVfsMkdir(rawCmd, args);
+        break;
+
+      case 'cd':
+        this.handleVfsCd(rawCmd, args);
+        break;
+
+      case 'pwd':
+        this.appendEntry(rawCmd, `<span class="term-cyan">${this.escapeHtml(this.cwd)}</span>`);
         break;
 
       case 'cat':
         this.handleCatCommand(rawCmd, args);
         break;
 
+      case 'write':
+        this.handleVfsWrite(rawCmd, args);
+        break;
+
+      case 'rm':
+        this.handleVfsRm(rawCmd, args);
+        break;
+
       case 'uname':
-        this.appendEntry(rawCmd, `<span class="term-cyan">YaKcheOS v0.5.0-beta — simulador educativo UNI-FIIS</span>`);
+        this.appendEntry(rawCmd, `<span class="term-cyan">YacheOS v0.5.0-beta — simulador educativo UNI-FIIS</span>`);
         break;
 
       case 'date':
@@ -149,7 +187,7 @@ class TerminalCLI {
       default:
         this.appendEntry(
           rawCmd,
-          `<span class="term-rose">yakcheos: comando no encontrado: '${this.escapeHtml(cmd)}'. Escribe '<span class="term-cyan">help</span>' para ver la lista de comandos disponibles.</span>`
+          `<span class="term-rose">yacheos: comando no encontrado: '${this.escapeHtml(cmd)}'. Escribe '<span class="term-cyan">help</span>' para ver la lista de comandos disponibles.</span>`
         );
         break;
     }
@@ -162,7 +200,7 @@ class TerminalCLI {
     if (commandText !== '') {
       entry.innerHTML = `
         <div class="term-command-echo">
-          <span class="prompt-user">yakcheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
+          ${this.promptHtml()}
           <span>${this.escapeHtml(commandText)}</span>
         </div>
         <div class="term-output">${outputHtml}</div>
@@ -170,7 +208,7 @@ class TerminalCLI {
     } else {
       entry.innerHTML = `
         <div class="term-command-echo">
-          <span class="prompt-user">yakcheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
+          ${this.promptHtml()}
         </div>
       `;
     }
@@ -181,7 +219,7 @@ class TerminalCLI {
 
   getHelpOutput() {
     return `
-<div class="term-bold term-cyan">Comandos Disponibles en YaKcheOS CLI (Módulos 1, 2 y 3 - Sprint 2):</div>
+<div class="term-bold term-cyan">Comandos Disponibles en YacheOS CLI (Módulos 1, 2, 3 y VFS de M4):</div>
 <table class="term-table">
   <thead>
     <tr>
@@ -231,8 +269,16 @@ class TerminalCLI {
       <td>Abre la ventana gráfica correspondiente en el escritorio.</td>
     </tr>
     <tr>
-      <td><span class="term-green">cat &lt;archivo&gt;</span> | <span class="term-green">ls</span> | <span class="term-green">mkdir</span></td>
-      <td>Comandos del sistema de archivos (preparatorio para VFS Semana 3).</td>
+      <td><span class="term-green">ls [-l] [ruta]</span></td>
+      <td>Lista archivos y directorios del VFS; <span class="term-green">-l</span> muestra permisos, dueño, tamaño e inodo (S3.3).</td>
+    </tr>
+    <tr>
+      <td><span class="term-green">mkdir &lt;ruta&gt;</span> | <span class="term-green">cd &lt;ruta&gt;</span> | <span class="term-green">pwd</span></td>
+      <td>Crea directorios y navega por ellos; la ruta se conserva durante la sesión (S3.3).</td>
+    </tr>
+    <tr>
+      <td><span class="term-green">cat &lt;archivo&gt;</span> | <span class="term-green">write &lt;archivo&gt; &lt;texto&gt;</span> | <span class="term-green">rm &lt;ruta&gt;</span></td>
+      <td>Lee, crea y elimina archivos del VFS (S3.3).</td>
     </tr>
     <tr>
       <td><span class="term-green">uname -a</span> | <span class="term-green">date</span> | <span class="term-green">echo</span></td>
@@ -533,6 +579,111 @@ class TerminalCLI {
       this.appendEntry(rawCmd, `<span class="term-rose">Error sync: ${this.escapeHtml(err.message)}</span>`);
     }
   }
+  // ---------- Comandos del VFS (S3.3) ----------
+
+  async vfsFetch(action, body) {
+    const res = await fetch('/api/v1/vfs/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    });
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (_) {
+      // Respuesta sin JSON; se usa el código HTTP.
+    }
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.message || data.error || ('HTTP ' + res.status));
+    }
+    return data;
+  }
+
+  formatVfsEntries(entries, long) {
+    if (!entries || entries.length === 0) {
+      return '<span class="term-gray">(directorio vacío)</span>';
+    }
+    if (!long) {
+      return entries
+        .map((e) => {
+          const name = this.escapeHtml(e.name) + (e.type === 'dir' ? '/' : '');
+          return `<span class="${e.type === 'dir' ? 'term-cyan' : 'term-green'}" style="margin-right:14px; display:inline-block;">${name}</span>`;
+        })
+        .join('');
+    }
+    const rows = entries
+      .map((e) => {
+        const name = this.escapeHtml(e.name) + (e.type === 'dir' ? '/' : '');
+        const size = e.type === 'dir' ? '-' : String(e.size);
+        return `<tr><td>${this.escapeHtml(e.permissions)}</td><td>${this.escapeHtml(e.owner)}</td><td style="text-align:right;">${size}</td><td>${e.inode}</td><td class="${e.type === 'dir' ? 'term-cyan' : 'term-green'}">${name}</td></tr>`;
+      })
+      .join('');
+    return `<table class="term-table"><thead><tr><th>Permisos</th><th>Dueño</th><th>Tamaño</th><th>Inodo</th><th>Nombre</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  async handleVfsLs(rawCmd, args) {
+    const long = args.includes('-l') || args.includes('-la') || args.includes('-al');
+    const target = args.find((a) => !a.startsWith('-')) || '';
+    try {
+      const data = await this.vfsFetch('ls', { path: target });
+      const header = `<div class="term-gray" style="margin-bottom:4px;">${this.escapeHtml(data.path || target || this.cwd)}</div>`;
+      this.appendEntry(rawCmd, header + this.formatVfsEntries(data.entries, long));
+    } catch (err) {
+      this.appendEntry(rawCmd, `<span class="term-rose">ls: ${this.escapeHtml(err.message)}</span>`);
+    }
+  }
+
+  async handleVfsMkdir(rawCmd, args) {
+    if (args.length === 0) {
+      this.appendEntry(rawCmd, `<span class="term-rose">mkdir: falta el operando de directorio. Uso: mkdir &lt;ruta&gt;</span>`);
+      return;
+    }
+    try {
+      const data = await this.vfsFetch('mkdir', { path: args[0] });
+      this.appendEntry(rawCmd, `<span class="term-green">Directorio creado: ${this.escapeHtml(data.path)}</span>`);
+    } catch (err) {
+      this.appendEntry(rawCmd, `<span class="term-rose">mkdir: ${this.escapeHtml(err.message)}</span>`);
+    }
+  }
+
+  async handleVfsCd(rawCmd, args) {
+    const target = args[0] || '/';
+    try {
+      const data = await this.vfsFetch('cd', { path: target });
+      this.setCwd(data.cwd);
+      this.appendEntry(rawCmd, `<span class="term-gray">Directorio actual: ${this.escapeHtml(data.cwd)}</span>`);
+    } catch (err) {
+      this.appendEntry(rawCmd, `<span class="term-rose">cd: ${this.escapeHtml(err.message)}</span>`);
+    }
+  }
+
+  async handleVfsWrite(rawCmd, args) {
+    if (args.length === 0) {
+      this.appendEntry(rawCmd, `<span class="term-rose">write: uso: write &lt;archivo&gt; &lt;texto&gt;</span>`);
+      return;
+    }
+    const content = args.slice(1).join(' ');
+    try {
+      const data = await this.vfsFetch('write', { path: args[0], content });
+      this.appendEntry(rawCmd, `<span class="term-green">${data.bytes_written} bytes escritos en ${this.escapeHtml(data.path)}</span>`);
+    } catch (err) {
+      this.appendEntry(rawCmd, `<span class="term-rose">write: ${this.escapeHtml(err.message)}</span>`);
+    }
+  }
+
+  async handleVfsRm(rawCmd, args) {
+    if (args.length === 0) {
+      this.appendEntry(rawCmd, `<span class="term-rose">rm: falta el operando. Uso: rm &lt;ruta&gt;</span>`);
+      return;
+    }
+    try {
+      const data = await this.vfsFetch('rm', { path: args[0] });
+      this.appendEntry(rawCmd, `<span class="term-green">Eliminado: ${this.escapeHtml(data.path)}</span>`);
+    } catch (err) {
+      this.appendEntry(rawCmd, `<span class="term-rose">rm: ${this.escapeHtml(err.message)}</span>`);
+    }
+  }
+
   async handleCatCommand(rawCmd, args) {
     if (args.length === 0) {
       this.appendEntry(rawCmd, `<span class="term-rose">cat: falta el nombre del archivo. Uso: cat &lt;archivo&gt;</span>`);
@@ -540,7 +691,8 @@ class TerminalCLI {
     }
 
     let filePath = args[0];
-    if (filePath.startsWith('data/') || filePath.endsWith('.json')) {
+    const isServedData = filePath.startsWith('data/') || filePath.startsWith('/data/');
+    if (isServedData) {
       const cleanPath = filePath.startsWith('/') ? filePath : '/' + filePath;
       try {
         const res = await fetch(cleanPath);
@@ -554,10 +706,16 @@ class TerminalCLI {
       }
     }
 
-    this.appendEntry(
-      rawCmd,
-      `<span class="term-gray">[Aviso VFS]: Sintaxis 'cat ${this.escapeHtml(filePath)}' reconocida. La lectura de archivos virtuales creados en tiempo de ejecución se habilitará con el VFS en Sprint 3.</span>`
-    );
+    try {
+      const data = await this.vfsFetch('cat', { path: filePath });
+      if (data.encoding === 'base64') {
+        this.appendEntry(rawCmd, `<span class="term-amber">${this.escapeHtml(filePath)} es binario (${data.size} bytes); no se muestra en la terminal.</span>`);
+        return;
+      }
+      this.appendEntry(rawCmd, `<pre class="term-cyan" style="white-space: pre-wrap; font-family: inherit;">${this.escapeHtml(data.content || '')}</pre>`);
+    } catch (err) {
+      this.appendEntry(rawCmd, `<span class="term-rose">cat: ${this.escapeHtml(err.message)}</span>`);
+    }
   }
 
   handleOpenCommand(rawCmd, args) {

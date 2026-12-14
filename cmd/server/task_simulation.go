@@ -67,7 +67,7 @@ func (h *CoreHandlers) computeTaskSchedule(ctx context.Context, algorithm string
 	if bin == "" {
 		return taskSchedule{}, errors.New("compile bin/scheduler del motor C")
 	}
-	file, err := os.CreateTemp("", "yakcheos_task_*.json")
+	file, err := os.CreateTemp("", "yacheos_task_*.json")
 	if err != nil {
 		return taskSchedule{}, err
 	}

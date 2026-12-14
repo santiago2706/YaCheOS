@@ -58,11 +58,20 @@ func setupRouter(webDir, dataDir, baseDir string) http.Handler {
 	mux.HandleFunc("/api/v1/sync/status", core.HandleSyncStatus)
 	mux.HandleFunc("/api/v1/sync/step", core.HandleSyncStep)
 
+	// Endpoints del VFS M4 (Sprint 3 - S3.3)
+	mux.HandleFunc("/api/v1/vfs/cwd", core.HandleVFSCwd)
+	mux.HandleFunc("/api/v1/vfs/ls", core.HandleVFSList)
+	mux.HandleFunc("/api/v1/vfs/cd", core.HandleVFSCd)
+	mux.HandleFunc("/api/v1/vfs/mkdir", core.HandleVFSMkdir)
+	mux.HandleFunc("/api/v1/vfs/cat", core.HandleVFSCat)
+	mux.HandleFunc("/api/v1/vfs/write", core.HandleVFSWrite)
+	mux.HandleFunc("/api/v1/vfs/rm", core.HandleVFSRm)
+
 	// Endpoint de verificación de estado y bienvenida del sistema
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok","system":"YaKcheOS","version":"v0.5.0-beta","sprint":2,"role":"Integrante 1: Lider Tecnico & Orquestador Web"}`))
+		_, _ = w.Write([]byte(`{"status":"ok","system":"YacheOS","version":"v0.5.0-beta","sprint":2,"role":"Integrante 1: Lider Tecnico & Orquestador Web"}`))
 	})
 
 	return mux
@@ -82,7 +91,7 @@ func main() {
 	addr := fmt.Sprintf(":%s", port)
 
 	log.Println("==================================================")
-	log.Println("  YaKcheOS Web Server - UNI FIIS SO-2026")
+	log.Println("  YacheOS Web Server - UNI FIIS SO-2026")
 	log.Println("  Integrante 1: Lider Tecnico & Orquestador Web")
 	log.Println("  Version: v0.5.0-beta (Sprint 2 Completado)")
 	log.Printf("  Servidor escuchando en: http://localhost:%s\n", port)
@@ -94,6 +103,8 @@ func main() {
 	log.Println("    - POST/GET /api/v1/memory/replace")
 	log.Println("    - GET      /api/v1/sync/status")
 	log.Println("    - POST/GET /api/v1/sync/step")
+	log.Println("    - POST/GET /api/v1/vfs/ls")
+	log.Println("    - POST     /api/v1/vfs/mkdir | cd | cat | write | rm")
 	log.Println("==================================================")
 
 	if err := http.ListenAndServe(addr, handler); err != nil {

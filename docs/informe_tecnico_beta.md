@@ -4,7 +4,7 @@
 
 ## 1. Alcance, datos y método
 
-Se usaron los casos numéricos del `plan_de_sprints_yakcheos_6_modulos.md`, secciones 2.1, 2.3 y tarea S3.1. Los datos de CPU están en [`tests_python/fixtures/procesos_semana4.json`](../tests_python/fixtures/procesos_semana4.json); los de paginación y segmentación, en [`tests_python/fixtures/memoria_semana6.json`](../tests_python/fixtures/memoria_semana6.json). Se verificó que esta última coincide numéricamente con `data/memoria_semana6.json`. El patrón de reemplazo es `1,2,3,4,1,2,5,1,2,3,4,5`, con 3 y 4 marcos. Las pruebas compilan y ejecutan C con `gcc -std=c11 -Wall -Wextra -Werror`; comparan sus números con los oráculos independientes de Python.
+Se usaron los casos numéricos del `plan_de_sprints_yacheos_6_modulos.md`, secciones 2.1, 2.3 y tarea S3.1. Los datos de CPU están en [`tests_python/fixtures/procesos_semana4.json`](../tests_python/fixtures/procesos_semana4.json); los de paginación y segmentación, en [`tests_python/fixtures/memoria_semana6.json`](../tests_python/fixtures/memoria_semana6.json). Se verificó que esta última coincide numéricamente con `data/memoria_semana6.json`. El patrón de reemplazo es `1,2,3,4,1,2,5,1,2,3,4,5`, con 3 y 4 marcos. Las pruebas compilan y ejecutan C con `gcc -std=c11 -Wall -Wextra -Werror`; comparan sus números con los oráculos independientes de Python.
 
 Para reproducir la evidencia desde la raíz del repositorio:
 
