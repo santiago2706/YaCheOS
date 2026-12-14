@@ -31,7 +31,7 @@ jobs:
           python -c 'import json; d=json.load(open("/tmp/yacheos-process-demo.json")); assert d["exit_status"] == 0 and d["zombie_prevented"] and d["reaped_child_pid"] == d["child_pid"]'
       - name: Auditar C frente a oráculos Python
         run: |
-          python -m pip install pytest
+          python -m pip install -r tests_python/requirements.txt
           python -m pytest -q tests_python
       - name: Probar Go y detectar carreras
         run: go test -race -count=1 ./...
