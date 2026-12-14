@@ -1,7 +1,7 @@
 /**
- * YaKcheOS - Terminal Emulator CLI (Sprint 1 - T1.3)
+ * YacheOS - Terminal Emulator CLI (Sprint 1 - T1.3)
  * Autor: Integrante 1 (Líder Técnico & Orquestador Web)
- * Emulador de consola con prompt 'yakcheos:~$', historial con flechas y despacho de comandos del lab.
+ * Emulador de consola con prompt 'yacheos:~$', historial con flechas y despacho de comandos del lab.
  */
 
 class TerminalCLI {
@@ -111,7 +111,7 @@ class TerminalCLI {
         break;
 
       case 'uname':
-        this.appendEntry(rawCmd, `<span class="term-cyan">YaKcheOS v0.5.0-beta — simulador educativo UNI-FIIS</span>`);
+        this.appendEntry(rawCmd, `<span class="term-cyan">YacheOS v0.5.0-beta — simulador educativo UNI-FIIS</span>`);
         break;
 
       case 'date':
@@ -149,7 +149,7 @@ class TerminalCLI {
       default:
         this.appendEntry(
           rawCmd,
-          `<span class="term-rose">yakcheos: comando no encontrado: '${this.escapeHtml(cmd)}'. Escribe '<span class="term-cyan">help</span>' para ver la lista de comandos disponibles.</span>`
+          `<span class="term-rose">yacheos: comando no encontrado: '${this.escapeHtml(cmd)}'. Escribe '<span class="term-cyan">help</span>' para ver la lista de comandos disponibles.</span>`
         );
         break;
     }
@@ -162,7 +162,7 @@ class TerminalCLI {
     if (commandText !== '') {
       entry.innerHTML = `
         <div class="term-command-echo">
-          <span class="prompt-user">yakcheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
+          <span class="prompt-user">yacheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
           <span>${this.escapeHtml(commandText)}</span>
         </div>
         <div class="term-output">${outputHtml}</div>
@@ -170,7 +170,7 @@ class TerminalCLI {
     } else {
       entry.innerHTML = `
         <div class="term-command-echo">
-          <span class="prompt-user">yakcheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
+          <span class="prompt-user">yacheos</span><span class="prompt-at">@</span><span class="prompt-host">uni</span><span class="prompt-colon">:</span><span class="prompt-path">~</span><span class="prompt-symbol">$</span>
         </div>
       `;
     }
@@ -181,7 +181,7 @@ class TerminalCLI {
 
   getHelpOutput() {
     return `
-<div class="term-bold term-cyan">Comandos Disponibles en YaKcheOS CLI (Módulos 1, 2 y 3 - Sprint 2):</div>
+<div class="term-bold term-cyan">Comandos Disponibles en YacheOS CLI (Módulos 1, 2 y 3 - Sprint 2):</div>
 <table class="term-table">
   <thead>
     <tr>

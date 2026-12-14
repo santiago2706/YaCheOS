@@ -63,7 +63,7 @@ con la accesibilidad de iconos del Sprint 1.
 ### Guion de demo de 5 minutos (verificado por partes)
 
 1. **0:00–0:45** — Abrir Terminal y ejecutar `uname`, `ps`.
-   *Evidencia:* `YaKcheOS v0.5.0-beta` y 4 procesos del PCB con estado/CPU/RAM.
+   *Evidencia:* `YacheOS v0.5.0-beta` y 4 procesos del PCB con estado/CPU/RAM.
 2. **0:45–1:45** — Abrir Task Manager, iniciar la simulación FCFS y avanzar con
    `Paso`; ordenar por *Restante* y por *Nombre*.
 3. **1:45–2:30** — Terminar un proceso con `Kill`; comprobar el cambio a
