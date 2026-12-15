@@ -2,17 +2,18 @@
 <section class="cover">
 <div class="inst">UNIVERSIDAD NACIONAL DE INGENIERÍA<br>Facultad de Ingeniería Industrial y de Sistemas<br>Escuela Profesional de Ingeniería de Software</div>
 <div>
-<div class="subtitle">SW407 · Sistemas Operativos · 2026-II</div>
+<div class="subtitle">SW407 · Sistemas Operativos</div>
 <div class="title">YacheOS</div>
 <div class="subtitle">Simulador web de sistema operativo<br><strong>Dossier técnico final y guía de demostración</strong></div>
 </div>
-<table>
-<tr><td><strong>Docente</strong></td><td>Mg. Ing. José Carlos García La Riva</td></tr>
-<tr><td><strong>Integrante 1</strong> · Líder técnico, web e integración (Go)</td><td>[Apellidos, Nombres — código]</td></tr>
-<tr><td><strong>Integrante 2</strong> · CPU, memoria y VFS (C)</td><td>[Apellidos, Nombres — código]</td></tr>
-<tr><td><strong>Integrante 3</strong> · Concurrencia y sincronización (Go)</td><td>[Apellidos, Nombres — código]</td></tr>
-<tr><td><strong>Integrante 4</strong> · QA, oráculo teórico y analítica (Python)</td><td>[Apellidos, Nombres — código]</td></tr>
+<table class="team">
+<tr><th>Integrantes (apellidos y nombres)</th><th class="c">Código</th></tr>
+<tr><td>Puertas Flores, Daniel Efrén</td><td class="c">20254064E</td></tr>
+<tr><td>Beltrán Mendoza, Jean Paul Tomas</td><td class="c">20250156B</td></tr>
+<tr><td>Santiago Ayala, Luís Angel</td><td class="c">20250106E</td></tr>
+<tr><td>Monje Maron, Alan Josue</td><td class="c">20252150A</td></tr>
 </table>
+<div class="subtitle">Docente: Mg. Ing. José Carlos, García La Riva<br>Sección: V · Ciclo: 2026-II</div>
 <div class="subtitle">Lima, diciembre de 2026</div>
 </section>
 <div class="pagebreak"></div>
@@ -150,6 +151,7 @@ Una **condición de carrera** ocurre cuando el resultado depende del orden de ac
 | Productor-consumidor (`prod_cons.go`) | Buffer de 5; semáforos `mutex = 1`, `vacíos = 5`, `llenos = 0`; 2 productores × 10 y 2 consumidores × 10 | 20 producidos = 20 consumidos, sin pérdidas, duplicados, *overflow* ni *underflow*; cancelación libera goroutines bloqueadas |
 | Filósofos (`philosophers.go`) | 5 filósofos y 5 tenedores; modo `deadlock` (todos toman el izquierdo, sincronizados con barrera) y modo `preventiva` (orden asimétrico) | El modo preventivo progresa en 10 000 ciclos; el modo deadlock se reproduce y se reinicia |
 | Detector (`deadlock_detector.go`) | Grafo de asignación de recursos (RAG): proceso → recurso solicitado → proceso que lo retiene | Detecta el ciclo y reporta exactamente los PIDs involucrados |
+| Análisis de concurrencia (`concurrency_analysis.go`) | Resume bloqueos, reanudaciones, cancelaciones, ocupación máxima y esperas pendientes; se publica en `/api/v1/sync/status` | Pruebas de estrés con cancelación: ninguna goroutine queda bloqueada tras reiniciar |
 | VFS concurrente (`vfs_concurrency.go`) | Lectores en paralelo; escrituras excluyen lecturas; reemplazo atómico del archivo | Un lector ve el archivo completo anterior o el nuevo, nunca uno parcial |
 
 **Prevención en filósofos.** En el modo preventivo, un filósofo toma los tenedores en orden inverso; así se rompe la espera circular. El modo de bloqueo intencional se identifica en la interfaz con la alerta RAG y puede cancelarse o reiniciarse desde la web.
@@ -270,7 +272,7 @@ Cada motor tiene un **oráculo independiente** en Python. Las pruebas de caja ne
 | `make -C src/core_c test` | Cola, asignador, VFS (64 KB, 0 fugas), E/S en el planificador, reemplazo | 4 ejecutables OK |
 | `make -C src/core_c stress` | 50 procesos × 6 algoritmos, memoria al 99.6 %, 1000 traducciones, 10 000 operaciones de cola | 4/4 OK, 0 errores |
 | `pytest tests_python` | Oráculos CPU/E/S/memoria/reemplazo/asignación, caja negra C, Gantt, benchmark, cifrado, mensajes | 184 pruebas OK |
-| `go test ./...` | Endpoints, Task Manager, VFS/terminal/editor, sincronización, concurrencia | 49 pruebas y subpruebas OK (1 se omite en Windows) |
+| `go test ./...` | Endpoints, Task Manager, VFS/terminal/editor, sincronización, concurrencia | 53 pruebas y subpruebas OK (1 se omite en Windows) |
 | CI (GitHub Actions) | Todo lo anterior en Ubuntu, más `valgrind --leak-check=full` y `go test -race` | En cada *pull request* |
 
 ### 9.2 Hallazgos de QA corregidos durante el proyecto
@@ -279,7 +281,7 @@ Cada motor tiene un **oráculo independiente** en Python. Las pruebas de caja ne
 - Envejecimiento: la espera parcial se reinicia al ejecutar.
 - Rechazo de PID duplicados, cero o negativos en C; trazas largas sin truncamiento (600 segmentos).
 - Colores de Gantt sin repetición para más de 6 procesos.
-- Sincronización: cancelación de operaciones bloqueadas del buffer; adquisición asimétrica completa en filósofos.
+- Sincronización: cancelación con contexto de las operaciones bloqueadas del buffer (sin goroutines colgadas al reiniciar); adquisición asimétrica completa en filósofos.
 
 ### 9.3 Cómo reproducir
 
