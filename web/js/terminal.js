@@ -523,7 +523,9 @@ class TerminalCLI {
 </table>
 <div class="term-cyan" style="margin-top:4px;">
   <strong>Anomalía de Belády:</strong> FIFO (3 marcos) = <span class="term-green">${b.fifo_3_frames_faults} fallos</span> vs FIFO (4 marcos) = <span class="term-rose">${b.fifo_4_frames_faults} fallos</span>.
-  <br><span class="term-gray">${b.note}</span>
+  <br><span class="term-gray">${b.anomaly_confirmed
+    ? 'Anomalía confirmada: con más marcos, FIFO tuvo más fallos.'
+    : 'Sin anomalía: con más marcos, FIFO no tuvo más fallos.'}</span>
 </div>
       `);
     } catch (err) {
