@@ -1,11 +1,13 @@
 """S5.0 (validación Rol 4): reglas de la traza de mensajes entre dos nodos.
 
-Los nodos Go (``cmd/node``) aún no están en ``main``; estas pruebas fijan el
-contrato con trazas de referencia para validar su salida en cuanto existan:
-``python tests_python/distributed_trace.py --trace traza_de_los_nodos.json``.
+Estas pruebas fijan el contrato con trazas de referencia y, además, validan la
+traza real de los nodos Go (``cmd/node``) ejecutados como dos procesos:
+``go run ./cmd/node demo -trace-only > traza.json`` y luego
+``python tests_python/distributed_trace.py --trace traza.json``.
 """
 import copy
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +17,7 @@ import pytest
 from distributed_trace import load_case, validate
 
 SCRIPT = Path(__file__).resolve().parent / "distributed_trace.py"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def valid_trace():
@@ -106,3 +109,15 @@ def test_cli_exit_codes(tmp_path):
     broken.write_text("{", encoding="utf-8")
     completed = subprocess.run([sys.executable, str(SCRIPT), "--trace", str(broken)], capture_output=True, text=True)
     assert completed.returncode == 2 and not completed.stdout
+
+
+@pytest.mark.skipif(shutil.which("go") is None, reason="Go no está instalado")
+def test_real_go_nodes_produce_a_valid_trace(case):
+    """Los dos nodos reales (procesos separados) cumplen el contrato del oráculo."""
+    completed = subprocess.run(["go", "run", "./cmd/node", "demo", "-trace-only"], cwd=ROOT,
+                               capture_output=True, text=True, encoding="utf-8", timeout=180)
+    assert completed.returncode == 0, completed.stderr
+    trace = json.loads(completed.stdout)
+    assert validate(trace, case) == []
+    assert [e["event"] for e in trace] == ["SEND", "RECEIVE", "SEND", "RECEIVE", "SEND", "TIMEOUT"]
+    assert {e["node"] for e in trace} == {"A", "B"}
