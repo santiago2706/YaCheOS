@@ -69,6 +69,11 @@ a { color: #1d4ed8; text-decoration: none; }
 .cover .subtitle { font-size: 14pt; color: #333; }
 .cover table { width: 80%; margin: 0 auto; font-size: 10.5pt; }
 .cover td { background: #fff !important; }
+.cover table.team { width: 78%; font-size: 11.5pt; border-collapse: collapse; }
+.cover table.team th { background: #7a0000; padding: 7px 10px; }
+.cover table.team td { border: none; border-bottom: 1px solid #e3c9c9; padding: 7px 10px; }
+.cover table.team tr:nth-child(odd) td { background: #fbf1f1 !important; }
+.cover table.team tr:last-child td { border-bottom: 1.5px solid #7a0000; }
 .toc { font-size: 10.5pt; line-height: 1.3; }
 .toc ol { list-style: none; margin-left: 0; }
 .toc li { margin: .06em 0; }
