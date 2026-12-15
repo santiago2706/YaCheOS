@@ -1,12 +1,17 @@
 <!-- raw -->
 <style>
+.cover .logo { height: 3.6cm; margin: 0 auto .3em; display: block; }
 .cover table.team { width: 94%; }
 .cover table.team td:last-child, .cover table.team th:last-child { text-align: left; }
 nav.toc > ol { column-count: 2; column-gap: 1.2cm; }
 nav.toc li { break-inside: avoid; }
+figure img[src*="diagramas"] { width: 100%; height: auto; }
 </style>
 <section class="cover">
+<div>
+<img class="logo" src="img/logo_uni.png" alt="Logo de la Universidad Nacional de Ingeniería">
 <div class="inst">UNIVERSIDAD NACIONAL DE INGENIERÍA<br>Facultad de Ingeniería Industrial y de Sistemas<br>Escuela Profesional de Ingeniería de Software</div>
+</div>
 <div>
 <div class="subtitle">SW407 · Sistemas Operativos</div>
 <div class="title">INFORME DEL PROYECTO</div>
@@ -19,8 +24,7 @@ nav.toc li { break-inside: avoid; }
 <tr><td>Santiago Ayala, Luís Angel</td><td class="c">20250106E</td><td>Ingeniero de concurrencia y sincronización</td></tr>
 <tr><td>Beltrán Mendoza, Jean Paul Tomas</td><td class="c">20250156B</td><td>Ingeniero de QA, oráculo teórico y analítica</td></tr>
 </table>
-<div class="subtitle">Docente: Mg. Ing. José Carlos, García La Riva<br>Sección: V · Ciclo: 2026-II</div>
-<div class="subtitle">Lima, 14 de diciembre de 2026</div>
+<div class="subtitle">Docente: Mg. Ing. José Carlos, García La Riva<br>Sección: V · Ciclo: 2026-II<br>Lima, 14 de diciembre de 2026</div>
 </section>
 <div class="pagebreak"></div>
 <!-- /raw -->
@@ -33,374 +37,381 @@ nav.toc li { break-inside: avoid; }
 
 ## Resumen
 
-Este informe presenta **YacheOS**, el simulador educativo de sistema operativo desarrollado por el equipo Yandex Cherry para el proyecto *SO-Sim* del curso SW407. YacheOS se usa desde el navegador: ofrece un escritorio con ventanas, una terminal propia, un administrador de tareas, un bloc de notas y paneles de sincronización y memoria. Detrás de cada ventana hay un **motor ejecutable** —en C para planificación de CPU, memoria y sistema de archivos; en Go para orquestación y concurrencia; en Python para reemplazo de páginas y cifrado— y cada resultado se contrasta con un **oráculo teórico** independiente escrito en Python.
+Este informe presenta **YacheOS**, el simulador de sistema operativo que el equipo Yandex Cherry construyó para el proyecto *SO-Sim* del curso SW407. La idea es sencilla: que un estudiante pueda **ver** cómo trabaja un sistema operativo por dentro, **comparar** distintas formas de resolver un mismo problema y **comprobar** que los resultados son correctos.
 
-El simulador reproduce exactamente los valores de las prácticas del curso: tiempos de espera promedio de 5.75 (FCFS), 5.25 (SJF), 9.25 (Round Robin, q = 4) y 7.75 (prioridad); la traducción de la dirección virtual 10000 a la física 30480; la detección de violación de segmento; y la anomalía de Belady (FIFO pasa de 9 a 10 fallos al aumentar de 3 a 4 marcos). La calidad se respalda con 184 pruebas en Python, 53 pruebas y subpruebas en Go, 4 suites de pruebas en C, 4 pruebas de estrés y un pipeline de integración continua en GitHub Actions que ejecuta también `valgrind` y el detector de carreras de Go.
+YacheOS se abre en el navegador y se parece a un escritorio con ventanas. Desde allí se puede ver cómo se reparten los turnos de la CPU entre procesos, cómo cinco “filósofos” quedan bloqueados esperando tenedores, cómo se traduce una dirección de memoria o cómo se guardan los archivos en un disco simulado. Detrás de cada ventana hay un programa real que hace el cálculo: en C para la CPU, la memoria y los archivos; en Go para coordinar todo y simular la concurrencia; y en Python para el reemplazo de páginas y el cifrado.
 
-Los módulos M1 (procesos), M2 (sincronización) y M3 (memoria) están completos e integrados en la interfaz web. M4 (E/S y archivos) cuenta con un sistema de archivos virtual con inodos, terminal y editor. M5 y M6 tienen entregados el cifrado, la comparación de virtualización y el contrato de mensajes entre nodos; las partes no integradas se declaran explícitamente en la sección 12.
+Para asegurarnos de que cada número es correcto, escribimos una segunda versión independiente de cada cálculo, a la que llamamos **oráculo**. Unas pruebas automáticas comparan ambos resultados cada vez que alguien cambia el código. Gracias a esto, el simulador reproduce exactamente los valores de las prácticas del curso, por ejemplo una espera promedio de 9.25 en Round Robin, la traducción de la dirección 10000 a la 30480 y la anomalía de Belady.
 
-**Palabras clave:** sistema operativo, simulación, planificación de CPU, sincronización, paginación, sistema de archivos, oráculo de pruebas.
+Los módulos de procesos (M1), sincronización (M2) y memoria (M3) están completos. Los de archivos (M4), seguridad (M5) y sistemas distribuidos (M6) tienen su base terminada y comprobada, y lo que falta integrar se indica con claridad en la sección 13. Las palabras técnicas que aparecen se explican la primera vez que se usan y también en el glosario del Anexo A.
 
 ## 1. Introducción
 
-### 1.1 Contexto y problema
+### 1.1 El problema que quisimos resolver
 
-Los conceptos de sistemas operativos —planificación, exclusión mutua, interbloqueo, paginación, sistemas de archivos— se enseñan normalmente con ejercicios en papel o modificando un núcleo real. Los ejercicios en papel no permiten observar el comportamiento dinámico (cómo cambia la cola de listos en cada tick, cuándo se bloquea un hilo), y trabajar con un núcleo real exige máquinas virtuales pesadas, compilar entornos Linux y depurar fallos de bajo nivel que desvían la atención del concepto.
+Un sistema operativo es el programa que administra la computadora: decide qué programa usa la CPU en cada momento, reparte la memoria, guarda los archivos y evita que los programas se estorben entre sí. Es difícil de estudiar porque casi todo lo que hace es invisible.
 
-### 1.2 Propuesta
+En clase estos temas se practican sobre papel: se dibuja una línea de tiempo, se calcula un promedio y se compara con la respuesta del profesor. El papel muestra el resultado final, pero no el proceso, es decir, cómo cambia la fila de programas en espera o qué ocurre en la memoria en cada instante. Y si un estudiante quiere ver un caso real, tiene que instalar máquinas virtuales y herramientas que le quitan tiempo y lo alejan del concepto que quería entender.
 
-YacheOS es un **laboratorio virtual interactivo** para la enseñanza de Sistemas Operativos en la FIIS-UNI. El estudiante abre una página web local y puede:
+### 1.2 Nuestra propuesta
 
-- ver un diagrama de Gantt y las métricas de cuatro algoritmos de planificación sobre la misma carga;
-- provocar un interbloqueo entre cinco filósofos, ver la alerta del grafo de asignación de recursos y prevenirlo;
-- traducir direcciones virtuales, provocar una violación de segmento y comparar algoritmos de reemplazo;
-- crear directorios y archivos en un disco virtual desde una terminal y un editor de texto.
+YacheOS es un **laboratorio virtual** para el curso. Basta abrir una página en el navegador para:
 
-Todo ocurre dentro de procesos de usuario: YacheOS **no modifica** el núcleo, la memoria ni los dispositivos del equipo anfitrión.
+- ver el orden en que se atienden los procesos con cuatro algoritmos distintos y comparar cuánto espera cada uno;
+- provocar un bloqueo mutuo entre cinco filósofos, ver cómo el sistema lo detecta y luego evitarlo;
+- traducir direcciones de memoria, provocar un acceso prohibido y comparar formas de reemplazar páginas;
+- crear carpetas y archivos desde una terminal y un editor de texto.
 
-### 1.3 Criterio de evidencia
+Todo ocurre dentro del simulador. YacheOS no toca el sistema operativo real de la computadora, así que se puede experimentar sin riesgo.
 
-En este informe, “verificado” significa que existe una prueba automatizada en el repositorio que compara el motor con un oráculo o con el valor teórico. Lo que no está integrado se declara como pendiente.
+### 1.3 Cómo está organizado este informe
+
+Las secciones 2 a 4 explican qué buscamos y cómo nos organizamos. La sección 5 muestra cómo está construido el simulador. Las secciones 6 a 11 recorren los seis módulos del curso, cada uno con una explicación breve de la teoría, lo que construimos y una imagen de la aplicación. La sección 12 explica cómo comprobamos que todo funciona, y las secciones 13 a 15 resumen el estado final, las conclusiones y lo que haríamos después.
 
 ## 2. Objetivos
 
 ### 2.1 Objetivo general
 
-Desarrollar un simulador web de sistema operativo que permita observar, comparar y verificar los mecanismos de los seis módulos del sílabo de SW407 mediante motores ejecutables y resultados reproducibles.
+Construir un simulador web de sistema operativo que permita observar, comparar y comprobar los temas de los seis módulos de SW407, con resultados que se puedan repetir y verificar.
 
 ### 2.2 Objetivos específicos
 
-1. **M1.** Implementar FCFS, SJF, Round Robin y prioridad sobre bloques de control de proceso (PCB), con ráfagas de E/S, y reproducir las métricas de la práctica de la semana 4.
-2. **M2.** Modelar semáforos, productor-consumidor y la cena de los filósofos con concurrencia real (goroutines), incluyendo la detección y prevención de interbloqueos.
-3. **M3.** Implementar asignación contigua, paginación, segmentación y reemplazo de páginas (FIFO, LRU y Óptimo), y demostrar la anomalía de Belady.
-4. **M4.** Implementar un sistema de archivos virtual con inodos y mapa de bits, operable desde una terminal y un editor, y comparar métodos de asignación de bloques.
-5. **M5.** Demostrar cifrado simétrico y asimétrico, y comparar máquinas virtuales con contenedores.
-6. **M6.** Definir y validar el paso de mensajes entre dos nodos con manejo de fallos por *timeout*.
-7. **Calidad.** Respaldar cada resultado con un oráculo independiente y pruebas automatizadas ejecutadas en integración continua.
+1. **Procesos (M1).** Simular cuatro formas de repartir la CPU (FCFS, SJF, Round Robin y prioridad) y obtener los mismos promedios que la práctica de la semana 4.
+2. **Sincronización (M2).** Mostrar cómo varios procesos comparten recursos sin estorbarse, y cómo se produce y se evita un bloqueo mutuo.
+3. **Memoria (M3).** Mostrar cómo se reparte y se traduce la memoria, y comparar formas de reemplazar páginas, incluida la anomalía de Belady.
+4. **Archivos (M4).** Construir un disco simulado con carpetas y archivos, que se pueda usar desde una terminal y desde un editor.
+5. **Seguridad (M5).** Demostrar cómo se protege un archivo con cifrado y explicar la diferencia entre una máquina virtual y un contenedor.
+6. **Sistemas distribuidos (M6).** Definir cómo se comunican dos computadoras por mensajes y qué hacer cuando una no responde.
+7. **Calidad.** Comprobar cada resultado con un cálculo independiente y con pruebas automáticas.
 
-## 3. Alcance y limitaciones
+## 3. Alcance
 
-| Incluido | Fuera de alcance |
+| Lo que YacheOS hace | Lo que YacheOS no hace |
 |---|---|
-| Simulación determinista de PCB, colas, marcos, inodos y dispositivos como estructuras de datos | Modificar el kernel o el hardware del anfitrión |
-| Terminal propia con comandos del simulador | Ejecutar una shell del anfitrión desde la web |
-| Procesos reales con `fork/exec/waitpid` como demostración aislada (Linux/WSL) | Planificar procesos reales del anfitrión |
-| Concurrencia real con goroutines en Go | Concurrencia a nivel de núcleo |
-| Uso local en `localhost` para una sesión | Despliegue multiusuario en internet |
+| Simula procesos, memoria, archivos y dispositivos dentro del programa | No modifica el sistema operativo real ni el hardware |
+| Ofrece una terminal propia con comandos del simulador | No ejecuta comandos de la computadora real |
+| Muestra un ejemplo aislado de procesos reales en Linux | No controla los programas reales de la computadora |
+| Usa concurrencia real (varias tareas a la vez) en Go | No trabaja dentro del núcleo del sistema operativo |
+| Funciona en la computadora del estudiante (localhost) | No está publicado en internet para varios usuarios |
 
-## 4. Organización y metodología
+## 4. El equipo y la forma de trabajo
 
-### 4.1 Equipo y responsabilidades
+### 4.1 Quién hizo qué
 
-| N.° | Integrante | Rol | Responsabilidad principal en el repositorio |
-|---:|---|---|---|
-| 1 | Monje Maron, Alan Josue | Líder técnico y orquestador web | Servidor HTTP en Go, escritorio web, terminal, endpoints, Task Manager, comandos de archivos en la terminal |
-| 2 | Puertas Flores, Daniel Efrén | CPU y memoria (Core en C) | Planificadores, `fork/exec`, asignación de memoria, paginación, segmentación, reemplazo en C, VFS con inodos, ráfagas de E/S, pruebas de estrés |
-| 3 | Santiago Ayala, Luís Angel | Concurrencia y sincronización | Semáforo contador, productor-consumidor, filósofos, detector de interbloqueos, editor concurrente del VFS |
-| 4 | Beltrán Mendoza, Jean Paul Tomas | QA, oráculo teórico y analítica | Oráculos en Python, auditorías de caja negra, diagramas de Gantt, benchmark del quantum, asignación de archivos, cifrado, validador de mensajes, informe y dossier |
+| Integrante | Rol | Aporte principal |
+|---|---|---|
+| Monje Maron, Alan Josue | Líder técnico y orquestador web | Servidor, escritorio web, terminal, Task Manager y comandos de archivos |
+| Puertas Flores, Daniel Efrén | CPU y memoria (motores en C) | Planificadores, memoria, paginación, segmentación, reemplazo de páginas, disco simulado, E/S y pruebas de estrés |
+| Santiago Ayala, Luís Angel | Concurrencia y sincronización | Semáforos, productor-consumidor, filósofos, detector de bloqueos y editor de texto |
+| Beltrán Mendoza, Jean Paul Tomas | QA, oráculo teórico y analítica | Oráculos, pruebas automáticas, diagramas de Gantt, experimento del quantum, asignación de archivos, cifrado, validación de mensajes e informe |
 
-### 4.2 Metodología de trabajo
+### 4.2 Cómo trabajamos
 
-El proyecto se desarrolló en **sprints** alineados con las entregas oficiales del curso. Cada tarea del plan (`plan_de_sprints_yacheos_6_modulos.md`) tiene un responsable, una definición de terminado y una evidencia verificable.
+Dividimos el proyecto en *sprints*, es decir, periodos cortos de trabajo con metas claras, alineados con las entregas del curso. Cada tarea del plan tenía un responsable y una forma concreta de comprobar que estaba terminada.
 
-- **Control de versiones.** Repositorio GitHub `santiago2706/YaCheOS`. Cada tarea se trabaja en una rama propia (`feat/...`) con commits atómicos y se integra mediante *pull request* revisado. A la fecha, la rama principal suma 101 commits y 20 *pull requests* fusionados.
-- **Integración continua.** GitHub Actions compila los motores C con `-Wall -Wextra -Werror`, ejecuta las pruebas C, `valgrind --leak-check=full`, las pruebas Python, `go test -race` y la verificación de sintaxis de los archivos JavaScript en cada *pull request*.
-- **Gestión y comunicación.** Tareas en Notion; coordinación por WhatsApp y Google Meet.
-- **Contratos JSON.** Cada motor recibe parámetros por argumentos, archivo o entrada estándar y responde JSON, de modo que cada integrante puede validar su módulo sin depender de la interfaz.
+El código está en GitHub. Cada integrante trabajó en su propia **rama** (una copia separada del proyecto), guardó sus avances en **commits** (cambios pequeños con una descripción) y pidió integrarlos mediante un **pull request** (una solicitud de revisión). Antes de aceptar cualquier cambio, GitHub ejecuta automáticamente todas las pruebas. Al cierre, la rama principal reúne 101 commits y 20 pull requests aceptados. Las tareas se organizaron en Notion y la coordinación fue por WhatsApp y Google Meet.
+
+![Recorrido de un cambio: desde la rama de cada integrante hasta la rama principal](diagramas/flujo_trabajo.svg)
 
 ### 4.3 Cronograma
 
-| Entrega oficial | Módulos | Responsables | Fecha interna planificada | Estado |
+| Entrega del curso | Módulos | Responsables | Fecha interna | Estado |
 |---|---|---|---|---|
-| Semana 4 · Práctica N.° 1 | M1 Procesos, hilos y planificación | I2 (motor CPU), I4 (oráculo QA), I1 (integración web) | 21/10/2026 | Entregado |
-| Semana 7 · Trab. Domic. N.° 1 | M2 Sincronización y M3 Memoria | I3 (sincronización Go), I2 (memoria C), I4 (reemplazo) | 21/10/2026 | Entregado |
-| Semana 10 · Práctica N.° 2 | M4 E/S y sistemas de archivos | I2 (inodos, E/S, interrupciones), I3 (editor) | 18/11/2026 | Entregado (VFS, terminal, editor) |
-| Semana 15 · Trab. Domic. N.° 2 | M5, M6, integración y sustentación | Todo el equipo | 09/12/2026 | Integración final el 14/12/2026 |
+| Semana 4 · Práctica N.° 1 | M1 Procesos | Integrantes 2, 4 y 1 | 21/10/2026 | Entregado |
+| Semana 7 · Trabajo domiciliario N.° 1 | M2 Sincronización y M3 Memoria | Integrantes 3, 2 y 4 | 21/10/2026 | Entregado |
+| Semana 10 · Práctica N.° 2 | M4 E/S y archivos | Integrantes 2 y 3 | 18/11/2026 | Entregado |
+| Semana 15 · Trabajo domiciliario N.° 2 | M5, M6 e integración final | Todo el equipo | 09/12/2026 | Integración final el 14/12/2026 |
 
-## 5. Arquitectura del sistema
+## 5. Cómo está construido YacheOS
 
-### 5.1 Principios de diseño
+### 5.1 Las piezas y cómo se comunican
 
-- **Simulación determinista en memoria.** Los PCB, marcos, inodos y dispositivos son estructuras de datos; las reglas de desempate son fijas (llegada y luego PID), por lo que una misma entrada produce siempre la misma traza.
-- **Motores sin estado y servidor con estado.** El servidor Go conserva la simulación y la imagen del disco virtual durante la sesión; los motores C se ejecutan como subprocesos que reciben una entrada y devuelven JSON.
-- **La interfaz no calcula.** Toda cifra que muestra la web proviene de un motor; la interfaz solo dibuja.
-- **Seguridad del anfitrión.** La terminal web interpreta únicamente comandos del simulador.
+YacheOS tiene tres capas. La primera es lo que se ve en el navegador: el escritorio y sus ventanas. Esta capa solo dibuja y nunca calcula un resultado por su cuenta. La segunda es un servidor escrito en Go que actúa como coordinador: recibe lo que el usuario pide, recuerda el estado de la sesión y llama al programa que debe hacer el cálculo. La tercera son los **motores**, pequeños programas especializados que hacen el trabajo: los de C calculan la CPU, la memoria y los archivos; el paquete de Go simula la sincronización; y los módulos de Python se encargan del reemplazo de páginas y el cifrado.
 
-### 5.2 Componentes
+Las piezas se envían los datos en **JSON**, un formato de texto sencillo y ordenado. Eso permitió que cada integrante probara su motor por separado, sin esperar a que la interfaz estuviera lista.
 
-```text
-Navegador: escritorio, terminal, Task Manager, Bloc de Notas,
-           Sincronización, MMU y reemplazo
-    |  HTTP/JSON (/api/v1/...)
-Servidor Go (cmd/server): estado de la simulación, VFS de la sesión,
-                          control de acceso concurrente
-    |-- src/core_c    planificador, memoria, traducción, VFS,
-    |                 reemplazo (C11, subprocesos sin estado)
-    |-- src/sync_go   semáforos, productor-consumidor, filósofos,
-    |                 grafo de recursos, VFS concurrente
-    '-- tests_python  reemplazo y cifrado (JSON por stdin)
-tests_python/  oráculos y auditorías de todos los motores
-```
+![Arquitectura de YacheOS: interfaz, servidor coordinador, motores y oráculos](diagramas/arquitectura.svg)
 
-### 5.3 Tecnologías y justificación
+### 5.2 Por qué elegimos estos lenguajes
 
-| Lenguaje | Uso | Justificación |
+| Lenguaje | Para qué lo usamos | Por qué |
 |---|---|---|
-| C11 | Planificador, memoria, VFS, reemplazo, `fork/exec` | Control explícito de estructuras (PCB, colas, mapa de bits) y cercanía al material del curso |
-| Go | Servidor HTTP, orquestación, sincronización | Goroutines y canales para concurrencia real; detector de carreras `-race` |
-| Python 3 | Oráculos, pruebas, Gantt, benchmark, cifrado | Implementaciones independientes y legibles para auditar los motores; librería `cryptography` |
-| HTML/CSS/JS sin framework | Interfaz | Interfaz ligera que se abre sin instalación adicional |
+| C | Planificación de CPU, memoria, disco simulado | Es el lenguaje de los sistemas operativos reales y permite manejar las estructuras tal como las describe el libro |
+| Go | Servidor y sincronización | Permite ejecutar muchas tareas a la vez de forma sencilla y trae herramientas para detectar errores de concurrencia |
+| Python | Oráculos, pruebas, gráficos y cifrado | Es fácil de leer, ideal para escribir una segunda versión de cada cálculo y comparar |
+| HTML, CSS y JavaScript | Interfaz | Funciona en cualquier navegador sin instalar nada |
 
-### 5.4 Interfaz de programación (API)
+### 5.3 Principios que seguimos
 
-| Endpoint | Función |
-|---|---|
-| `/api/v1/simulation` | Estado de la simulación de procesos (PCB, reloj, memoria) |
-| `/api/v1/cpu/schedule` | Ejecuta el planificador C con el algoritmo pedido |
-| `/api/v1/process/demo`, `/api/v1/thread/demo` | Demostraciones de `fork/exec` y de hilos |
-| `/api/v1/memory/map`, `/translate`, `/replace` | Mapa de memoria, traducción de direcciones y reemplazo de páginas |
-| `/api/v1/sync/status`, `/api/v1/sync/step` | Estado y avance de filósofos y productor-consumidor |
-| `/api/v1/vfs/ls`, `mkdir`, `cd`, `cwd`, `cat`, `write`, `rm` | Operaciones del sistema de archivos virtual |
-| `/api/v1/vfs/editor/open`, `/save` | Abrir y guardar archivos desde el Bloc de Notas |
+- **Mismo dato de entrada, mismo resultado.** Cuando dos procesos empatan, siempre gana el que llegó primero y, si llegaron juntos, el de menor número. Por eso una simulación se puede repetir y da siempre lo mismo.
+- **La interfaz no inventa números.** Todo lo que se muestra viene de un motor.
+- **Seguridad.** La terminal solo entiende comandos del simulador.
 
-### 5.5 Vista general de la aplicación
+### 5.4 Vista general
 
-![Escritorio de YacheOS: terminal con ps y traducción MMU, y Task Manager ejecutando Round Robin](capturas/01_escritorio.png)
+![Escritorio de YacheOS: a la izquierda la terminal propia; a la derecha el Task Manager ejecutando Round Robin](capturas/01_escritorio.png)
 
-## 6. M1 · Procesos, hilos y planificación de CPU
+## 6. M1 · Procesos y planificación de la CPU
 
-### 6.1 Fundamentación
+### 6.1 La idea
 
-Un proceso es un programa en ejecución representado por su **PCB** (PID, estado, contadores, prioridad, memoria). Sus estados son `NEW → READY → RUNNING → (BLOCKED) → TERMINATED`. El planificador de corto plazo decide qué proceso `READY` pasa a `RUNNING`. Para cada proceso:
+Un **proceso** es un programa en ejecución. El sistema operativo guarda sus datos en una ficha llamada **PCB** (bloque de control del proceso): su número (PID), su estado, cuánto tiempo de CPU necesita y cuánta memoria usa. Como la CPU solo atiende a un proceso a la vez, el **planificador** decide quién la usa en cada momento. Un proceso pasa por varios estados:
 
-- **retorno** = finalización − llegada;
-- **espera** = retorno − ráfaga de CPU (− tiempo en E/S, si lo hay);
-- **respuesta** = primer despacho − llegada.
+![Estados de un proceso y qué provoca cada cambio](diagramas/estados_proceso.svg)
 
-| Algoritmo | Criterio | Apropiativo | Riesgo |
+Para comparar los algoritmos se usan tres medidas, todas en unidades de tiempo:
+
+- **Tiempo de espera:** cuánto estuvo el proceso en la fila sin usar la CPU.
+- **Tiempo de retorno:** cuánto tardó desde que llegó hasta que terminó.
+- **Tiempo de respuesta:** cuánto tardó en recibir la CPU por primera vez.
+
+| Algoritmo | Cómo elige | ¿Puede interrumpir? | Riesgo |
 |---|---|---|---|
-| FCFS | Orden de llegada | No | Efecto convoy |
-| SJF | Ráfaga más corta | No | Inanición de procesos largos; requiere conocer la ráfaga |
-| Round Robin | Turno con quantum `q` | Sí | `q` pequeño: muchos cambios de contexto; `q` grande: degenera en FCFS |
-| Prioridad | Menor número = mayor prioridad | Ambas variantes | Inanición, mitigada con envejecimiento (*aging*) |
+| FCFS | Atiende en orden de llegada | No | Un proceso largo al inicio retrasa a todos (efecto convoy) |
+| SJF | Elige el que necesita menos CPU | No | Los procesos largos pueden esperar indefinidamente |
+| Round Robin | Da turnos de duración fija (*quantum*) | Sí | Turnos muy cortos generan muchos cambios; muy largos lo vuelven FCFS |
+| Prioridad | Atiende primero al más importante | Según la variante | Los menos importantes pueden quedar relegados; se corrige con envejecimiento |
 
-### 6.2 Caso base de la semana 4
+### 6.2 El caso de la semana 4
 
-Procesos: P1 (llegada 0, ráfaga 5, prioridad 3), P2 (1, 3, 4), P3 (2, 8, 1), P4 (3, 6, 2); quantum 4. Las cifras son la salida del motor C y coinciden con el oráculo `ground_truth_semana4.py` y con la práctica.
+Usamos los mismos cuatro procesos de la práctica: P1 llega en 0 y necesita 5 unidades de CPU; P2 llega en 1 y necesita 3; P3 llega en 2 y necesita 8; y P4 llega en 3 y necesita 6. Sus prioridades son 3, 4, 1 y 2, y el turno de Round Robin dura 4.
 
-| Algoritmo | Orden de ejecución | Espera media | Retorno medio | Respuesta media |
+| Algoritmo | Orden de atención | Espera promedio | Retorno promedio | Respuesta promedio |
 |---|---|---:|---:|---:|
-| FCFS | P1[0–5] P2[5–8] P3[8–16] P4[16–22] | **5.75** | 11.25 | 5.75 |
-| SJF no apropiativo | P1[0–5] P2[5–8] P4[8–14] P3[14–22] | **5.25** | 10.75 | 5.25 |
-| RR (q = 4) | P1 P2 P3 P4 P1 P3 P4 | **9.25** | 14.75 | **4.00** |
-| Prioridad no apropiativa | P1[0–5] P3[5–13] P4[13–19] P2[19–22] | **7.75** | 13.25 | 7.75 |
+| FCFS | P1, P2, P3, P4 | **5.75** | 11.25 | 5.75 |
+| SJF | P1, P2, P4, P3 | **5.25** | 10.75 | 5.25 |
+| Round Robin (turno 4) | P1, P2, P3, P4, P1, P3, P4 | **9.25** | 14.75 | **4.00** |
+| Prioridad | P1, P3, P4, P2 | **7.75** | 13.25 | 7.75 |
 
-**Análisis.** SJF minimiza la espera promedio, ya que es óptimo para ese criterio entre los no apropiativos. RR obtiene la mejor respuesta (todos empiezan pronto) a costa de la mayor espera total, porque los procesos largos se interrumpen. La prioridad atiende primero a P3 y retrasa a P2 hasta el final.
+**¿Qué nos dice la tabla?** SJF logra la menor espera porque atiende primero a los procesos cortos. Round Robin es el que responde más rápido (4.0), ya que todos reciben la CPU pronto, pero en total hace esperar más (9.25) porque los procesos largos se interrumpen varias veces. Prioridad atiende primero a P3, el más importante, y deja a P2 para el final.
 
-![Task Manager durante Round Robin (q = 4): P3 en ejecución, P2 terminado y mapa de memoria contigua](capturas/03b_taskmanager_rr_en_curso.png)
+![El Task Manager durante Round Robin: P3 está usando la CPU, P2 ya terminó y su espacio de memoria quedó libre](capturas/03b_taskmanager_rr_en_curso.png)
 
-![Diagrama de Gantt de Round Robin (q = 4) generado desde la traza del motor C](gantt/gantt_rr.svg)
+![Diagrama de Gantt de Round Robin generado a partir del motor en C: cada barra es un turno de CPU y las zonas rayadas son esperas](gantt/gantt_rr.svg)
 
-### 6.3 Procesos reales e hilos
+### 6.3 Procesos e hilos reales
 
-- **`fork/exec/waitpid`** (`process_demo.c`, Linux/WSL): crea un proceso hijo real, ejecuta otro programa y lo recolecta para evitar un proceso zombi; informa PID, PPID y estado de salida.
-- **Hilos** (`GET /api/v1/thread/demo`): dos hilos comparten el espacio de direcciones del proceso y su resultado se combina tras `join`.
+Además de la simulación, incluimos dos demostraciones reales. La primera crea un proceso hijo en Linux con las llamadas `fork` y `exec` y espera a que termine para que no quede “zombi”, es decir, terminado pero sin recoger. La segunda lanza dos **hilos**, que son tareas dentro de un mismo proceso que comparten su memoria.
 
-### 6.4 Ráfagas de E/S y efecto del quantum
+### 6.4 Cuando los procesos también usan dispositivos
 
-Un proceso puede alternar ráfagas de CPU y de E/S. Al solicitar E/S pasa a `BLOCKED` y cede la CPU; una interrupción de fin de E/S lo devuelve a `READY`. Para medir el efecto del quantum se ejecutó el motor C con tres cargas deterministas de 10 procesos y diez quantums distintos. Antes de usar cada corrida, se comparó tick a tick con un oráculo independiente: las 30 corridas coinciden.
+En la realidad, un proceso alterna entre usar la CPU y esperar a un dispositivo, como el disco o el teclado. Mientras espera queda **bloqueado** y deja la CPU libre; cuando el dispositivo termina, avisa con una **interrupción** y el proceso vuelve a la fila. Con esto en mente medimos cómo cambia el comportamiento de Round Robin según la duración del turno, con tres tipos de carga de 10 procesos cada una.
 
-![Tiempo de respuesta promedio frente al quantum para tres perfiles de carga](benchmarks/respuesta_vs_quantum.svg)
+![Tiempo de respuesta promedio según la duración del turno (quantum), para tres tipos de carga](benchmarks/respuesta_vs_quantum.svg)
 
-| Perfil | q = 1: respuesta / despachos | q = 4: respuesta / despachos | q = 16: respuesta / despachos | Uso de CPU |
+| Tipo de carga | Turno 1: respuesta / cambios | Turno 4: respuesta / cambios | Turno 16: respuesta / cambios | Uso de CPU |
 |---|---:|---:|---:|---:|
-| E/S intensiva | 1.8 / 112 | 4.5 / 51 | 4.5 / 51 | 82–84 % |
-| Mixto | 2.9 / 170 | 11.6 / 57 | 16.6 / 36 | 95–98 % |
-| CPU intensiva | 3.6 / 157 | 15.8 / 45 | 42.8 / 14 | 100 % |
+| Mucha E/S | 1.8 / 112 | 4.5 / 51 | 4.5 / 51 | 82–84 % |
+| Mixta | 2.9 / 170 | 11.6 / 57 | 16.6 / 36 | 95–98 % |
+| Mucha CPU | 3.6 / 157 | 15.8 / 45 | 42.8 / 14 | 100 % |
 
-**Conclusiones del experimento.** La respuesta crece con el quantum (hasta 12 veces en la carga de CPU). Sin costo de cambio de contexto el throughput casi no varía; con un costo de 0.5 ticks por despacho, `q = 1` pierde entre 16 y 30 % de throughput frente a `q = 16`. Cuando `q` supera la ráfaga máxima, RR equivale a FCFS. Por tanto, conviene un quantum algo mayor que la ráfaga típica de CPU.
+**Lo que aprendimos.** Con turnos cortos el sistema responde rápido, pero cambia de proceso muchas veces, y cada cambio tiene un costo. Si cada cambio cuesta medio tick, el turno de 1 termina entre 16 % y 30 % menos trabajo que el turno de 16. Con turnos largos ocurre lo contrario: hay pocos cambios, pero la respuesta empeora hasta 12 veces. Cuando los procesos esperan mucho a los dispositivos, la CPU queda ociosa sin importar el turno. La recomendación práctica es usar un turno un poco mayor que el uso típico de CPU de cada proceso.
 
-## 7. M2 · Sincronización y concurrencia
+## 7. M2 · Sincronización
 
-### 7.1 Fundamentación
+### 7.1 La idea
 
-Una **condición de carrera** ocurre cuando el resultado depende del orden en que hilos concurrentes acceden a datos compartidos. La **sección crítica** debe garantizar exclusión mutua, progreso y espera acotada. Un **semáforo** contador ofrece `P/wait` (decrementa o bloquea) y `V/signal` (incrementa y despierta). Un **interbloqueo** exige simultáneamente exclusión mutua, retención y espera, no apropiación y espera circular (condiciones de Coffman): basta romper una para prevenirlo.
+Cuando dos tareas usan los mismos datos al mismo tiempo, el resultado puede depender de cuál llegó primero. A eso se le llama **condición de carrera**. La parte del código que toca los datos compartidos se llama **sección crítica** y solo debe usarla una tarea a la vez.
 
-### 7.2 Implementación y verificación
+Para ordenar el acceso se usa un **semáforo**: un contador con dos operaciones. *Esperar* resta uno o detiene a la tarea si el contador está en cero; *señalar* suma uno y despierta a quien esperaba. Un **mutex** es un semáforo que solo vale 0 o 1, como la llave de un baño.
 
-| Componente | Diseño | Verificación automatizada |
+Un **interbloqueo** (*deadlock*) ocurre cuando un grupo de tareas se queda esperando para siempre porque cada una retiene algo que otra necesita. Solo puede pasar si se cumplen a la vez cuatro condiciones, llamadas condiciones de Coffman: uso exclusivo del recurso, retener mientras se espera, nadie quita recursos a la fuerza y una espera en círculo. Basta romper una para evitarlo.
+
+### 7.2 Los cinco filósofos
+
+Cinco filósofos se sientan alrededor de una mesa con un tenedor entre cada par. Para comer necesitan los dos tenedores que tienen al lado. Si todos toman al mismo tiempo el de la izquierda, todos se quedan esperando el de la derecha: es un interbloqueo. YacheOS lo reproduce, lo detecta con un **grafo de asignación de recursos** (un dibujo de quién tiene qué y quién espera qué) y muestra una alerta.
+
+![Modo de interbloqueo: los cinco filósofos esperan un tenedor y aparece la alerta de espera circular](capturas/04_filosofos_deadlock.png)
+
+**La solución.** En el modo preventivo, uno de los filósofos toma los tenedores en el orden contrario al de los demás. Así ya no se puede formar el círculo de espera y la mesa siempre avanza. Lo comprobamos en 10 000 rondas sin un solo bloqueo.
+
+### 7.3 Productor y consumidor
+
+Un productor deja elementos en una bandeja de 5 espacios y un consumidor los retira. Tres semáforos ordenan el trabajo: `mutex` (vale 1) asegura que solo uno toque la bandeja; `vacíos` (vale 5) cuenta los espacios libres; y `llenos` (vale 0) cuenta los elementos disponibles. Si la bandeja está llena, el productor espera en lugar de sobrescribir; si está vacía, el consumidor espera en lugar de leer basura.
+
+![Productor-consumidor: los tres semáforos, la bandeja con 2 elementos y el registro de eventos](capturas/05_productor_consumidor.png)
+
+En las pruebas, 20 elementos producidos fueron exactamente 20 consumidos, sin pérdidas ni duplicados. En la interfaz intentamos producir 7 elementos en una bandeja de 5: los 2 que sobraban esperaron y luego se cancelaron ordenadamente, y los semáforos volvieron a sus valores iniciales.
+
+### 7.4 Resumen de lo construido
+
+| Pieza | Qué hace | Cómo la comprobamos |
 |---|---|---|
-| Semáforo contador | Mutex, contador de permisos y aviso por canal; las esperas se pueden cancelar con contexto y el contador se restaura | Exclusión mutua bajo carga; cancelación sin pérdida de permisos |
-| Productor-consumidor | Buffer de 5; semáforos `mutex = 1`, `vacíos = 5`, `llenos = 0` | 20 producidos = 20 consumidos, sin pérdidas, duplicados, desbordes ni subdesbordes |
-| Filósofos comensales | 5 filósofos y 5 tenedores; modo con interbloqueo (todos toman el izquierdo) y modo preventivo (orden asimétrico) | El modo preventivo progresa en 10 000 ciclos; el interbloqueo se reproduce y se reinicia |
-| Detector de interbloqueos | Grafo de asignación de recursos: proceso → recurso solicitado → proceso que lo retiene | Detecta el ciclo y reporta exactamente los participantes |
-| Análisis de concurrencia | Resume bloqueos, reanudaciones, cancelaciones, ocupación máxima y esperas pendientes | Pruebas de estrés: ninguna goroutine queda bloqueada tras reiniciar |
-| Editor concurrente del VFS | Lectores en paralelo; una escritura excluye lecturas; reemplazo atómico | Un lector ve el archivo anterior o el nuevo completo, nunca uno parcial |
-
-![Cena de los filósofos en modo de interbloqueo: los cinco esperan un tenedor y se muestra la alerta del grafo de recursos](capturas/04_filosofos_deadlock.png)
-
-**Prevención.** En el modo preventivo un filósofo toma los tenedores en orden inverso al resto, lo que rompe la espera circular y garantiza progreso.
-
-![Productor-consumidor: semáforos mutex = 1, vacíos = 3, llenos = 2 y registro de eventos del backend Go](capturas/05_productor_consumidor.png)
-
-En la prueba de la interfaz se intentaron 7 producciones sobre un buffer de 5: las dos operaciones sobrantes se bloquearon y se cancelaron limpiamente (evento `CANCELLED`), y los semáforos volvieron a su estado inicial al vaciar el buffer.
+| Semáforo | Cuenta permisos; una espera se puede cancelar sin perder la cuenta | Pruebas con muchas tareas a la vez |
+| Productor-consumidor | Bandeja de 5 con tres semáforos | 20 producidos = 20 consumidos |
+| Filósofos | Modo con interbloqueo y modo preventivo | 10 000 rondas sin bloqueo en el modo preventivo |
+| Detector de interbloqueos | Busca círculos de espera en el grafo de recursos | Identifica exactamente quiénes forman el círculo |
+| Análisis de concurrencia | Cuenta bloqueos, reanudaciones y cancelaciones | Pruebas de estrés: ninguna tarea queda colgada al reiniciar |
+| Editor compartido | Varios pueden leer a la vez; quien escribe va solo | Nadie lee nunca un archivo a medio guardar |
 
 ## 8. M3 · Gestión de memoria
 
-### 8.1 Asignación contigua y fragmentación
+### 8.1 Repartir la memoria en bloques seguidos
 
-First Fit elige el primer hueco suficiente y Best Fit el más pequeño que alcance. Ambos requieren un hueco **contiguo**: en el caso de prueba quedan 6 unidades libres repartidas en huecos de 2, y una solicitud de 3 se rechaza por fragmentación externa. La compactación o la paginación resuelven el problema.
+Si cada proceso necesita un bloque **contiguo** (seguido) de memoria, con el tiempo quedan huecos sueltos entre procesos. Puede haber memoria libre suficiente en total y aun así no poder atender un pedido porque ningún hueco es lo bastante grande. Esto se llama **fragmentación externa**. En nuestra prueba quedan 6 unidades libres repartidas en huecos de 2, y un pedido de 3 se rechaza. El Task Manager lo muestra: cuando P2 terminó, dejó un hueco de 64 KB entre P1 y P3.
 
 ### 8.2 Paginación
 
-Con páginas de 4096 B y la tabla P0→M5, P1→M2, P2→M7, P3→M0:
+La **paginación** evita ese problema. Divide la memoria del proceso en **páginas** de igual tamaño y la memoria física en **marcos** del mismo tamaño, como casilleros numerados. Una tabla indica en qué marco está cada página, así que las páginas no necesitan estar juntas. Para traducir una dirección, la **MMU** (la parte del hardware que traduce direcciones) separa el número de página del **desplazamiento**, que es la posición dentro de la página.
 
-```text
-dirección virtual 10000 -> página = 10000 div 4096 = 2,
-                           desplazamiento = 10000 mod 4096 = 1808
-página 2 -> marco 7     -> dirección física = 7 × 4096 + 1808 = 30480
-```
+![Traducción de la dirección virtual 10000 con páginas de 4096 bytes](diagramas/paginacion.svg)
 
 ### 8.3 Segmentación
 
-| Segmento | Base | Límite | Rango válido |
-|---|---:|---:|---|
-| 0 · Código | 1000 | 400 | 1000–1399 |
-| 1 · Datos | 5200 | 800 | 5200–5999 |
-| 2 · Pila | 9000 | 300 | 9000–9299 |
+La **segmentación** divide el programa en partes con significado propio (código, datos y pila). Cada parte tiene una **base**, que es dónde empieza, y un **límite**, que es su tamaño. Si un programa intenta leer fuera del límite, el sistema lo detiene con una excepción (en Linux, el famoso “segmentation fault”).
 
-`(1, 300) → 5500`; `(1, 900)` produce una excepción de violación de segmento porque el desplazamiento debe ser menor que el límite.
+| Segmento | Base | Límite | Direcciones permitidas |
+|---|---:|---:|---|
+| 0 · Código | 1000 | 400 | 1000 a 1399 |
+| 1 · Datos | 5200 | 800 | 5200 a 5999 |
+| 2 · Pila | 9000 | 300 | 9000 a 9299 |
+
+Pedir la posición 300 del segmento de datos da 5200 + 300 = **5500**. Pedir la posición 900 se rechaza, porque el segmento solo mide 800.
 
 ### 8.4 Reemplazo de páginas
 
-FIFO expulsa la página más antigua; LRU, la usada hace más tiempo; Óptimo, la que se usará más tarde (requiere conocer el futuro y sirve como referencia teórica). Para el patrón `1,2,3,4,1,2,5,1,2,3,4,5`:
+Cuando la memoria está llena y se necesita una página que no está, ocurre un **fallo de página** y hay que sacar alguna. Comparamos tres criterios. **FIFO** saca la que entró primero. **LRU** saca la que lleva más tiempo sin usarse. **Óptimo** saca la que se usará más tarde; como requiere conocer el futuro, solo sirve como referencia ideal. Con la secuencia `1,2,3,4,1,2,5,1,2,3,4,5`:
 
-| Marcos | FIFO | LRU | Óptimo |
+| Marcos disponibles | FIFO | LRU | Óptimo |
 |---:|---:|---:|---:|
-| 3 | 9 | 10 | 7 |
-| 4 | **10** | 8 | 6 |
+| 3 | 9 fallos | 10 fallos | 7 fallos |
+| 4 | **10 fallos** | 8 fallos | 6 fallos |
 
-FIFO pasa de 9 a 10 fallos al **aumentar** los marcos: **anomalía de Belady**. LRU y Óptimo son algoritmos de pila y no la presentan. El reemplazo existe en Python y en C; una auditoría compara ambas versiones en 150 patrones aleatorios con trazas idénticas.
+Lo curioso es que FIFO comete **más** fallos con **más** memoria. Esto se conoce como **anomalía de Belady**. LRU y Óptimo nunca empeoran al tener más memoria, así que no la presentan.
 
-![Panel MMU: traducción 10000 → 30480, excepción de segmento (1, 900) y comparación de reemplazo con 3 marcos](capturas/06_mmu_reemplazo.png)
+![Panel de memoria de YacheOS: traducción 10000 → 30480, acceso prohibido al segmento 1 y comparación de reemplazo con 3 marcos](capturas/06_mmu_reemplazo.png)
 
-## 9. M4 · E/S y sistemas de archivos
+## 9. M4 · Entrada/salida y archivos
 
-### 9.1 Sistema de archivos virtual
+### 9.1 Un disco simulado con inodos
 
-El VFS en C usa un disco virtual de 256 bloques de 1 KB, 64 inodos y un mapa de bits explícito. Cada inodo guarda propietario, permisos, tamaño, 12 punteros directos y un bloque indirecto simple; un archivo de 64 KB ocupa 64 bloques de datos más 1 indirecto. La terminal ofrece `ls -l`, `mkdir`, `cd`, `pwd`, `cat`, `write` y `rm`, y el Bloc de Notas guarda en la misma imagen de disco.
+YacheOS tiene su propio disco simulado (VFS, sistema de archivos virtual) de 256 bloques de 1 KB. Cada archivo tiene una ficha llamada **inodo**, que guarda su dueño, sus permisos, su tamaño y dónde están sus bloques. Un **mapa de bits** lleva la cuenta de qué bloques están ocupados.
 
-![Terminal de YacheOS: creación de un directorio y un archivo en el VFS, listado con permisos e inodo, y lectura con cat](capturas/02_terminal_vfs.png)
+![Cómo un inodo encuentra los bloques de un archivo](diagramas/inodo.svg)
 
-![Bloc de Notas: archivo guardado en el VFS y reabierto desde el disco virtual](capturas/07_editor.png)
+Desde la terminal se pueden crear carpetas y archivos, listarlos, leerlos y borrarlos. El Bloc de Notas guarda en el mismo disco, así que lo que se escribe en el editor se puede leer después con `cat` en la terminal.
 
-La auditoría de caja negra comprueba la ida y vuelta byte a byte de un archivo de 64 KB, que borrar y reescribir devuelven todos los bloques, que un archivo de 64 KB + 1 B se rechaza sin efectos secundarios, que el disco lleno se informa y se recupera, y que las rutas inválidas no alteran el disco.
+![Terminal: se crea la carpeta docs, se escribe nota.txt, se lista con sus permisos y se lee](capturas/02_terminal_vfs.png)
 
-### 9.2 Métodos de asignación de bloques
+![Bloc de Notas: el archivo se guardó en el disco simulado y se volvió a abrir](capturas/07_editor.png)
 
-Se implementó un modelo que escribe bytes reales en un disco de 16 bloques de 64 B con los tres métodos clásicos. Escenario: crear A(120 B), B(180), C(120), D(180), E(60); borrar B y D; crear F(360 B).
+Comprobamos que un archivo de 64 KB se guarda y se lee idéntico, byte por byte; que al borrar se recuperan todos los bloques; que un archivo de 64 KB más 1 byte se rechaza sin dañar nada; y que un disco lleno avisa del problema y sigue funcionando.
+
+### 9.2 Tres formas de ubicar un archivo en el disco
+
+Comparamos las tres formas clásicas de asignar bloques. En la **contigua**, el archivo ocupa bloques seguidos. En la **enlazada**, cada bloque guarda la dirección del siguiente, como una cadena. En la **indexada**, un bloque índice guarda la lista de todos los bloques del archivo. Hicimos la misma prueba con las tres:
+
+![Estado del disco con cada método después de borrar B y D e intentar guardar F](diagramas/asignacion_bloques.svg)
 
 | Criterio | Contigua | Enlazada | Indexada |
 |---|---|---|---|
-| Crear F (6 bloques) | **Falla**: 11 libres, hueco máximo 5 | 2→3→4→7→8→9 | índice 3; datos 4, 5, 6, 10, 11, 12 |
+| ¿Cabe F (6 bloques)? | **No**: hay 11 bloques libres, pero el tramo más largo es de 5 | Sí | Sí |
 | Fragmentación externa | 0.545 | 0 | 0 |
-| Metadatos | (inicio, longitud) | 2 B por bloque | 1 bloque índice por archivo |
-| Lecturas: archivo completo / último byte | 6 / 1 | 6 / 6 | 7 / 2 |
+| Información extra | Solo inicio y largo | 2 bytes por bloque | 1 bloque índice por archivo |
+| Lecturas para llegar al último byte | 1 | 6 | 2 |
 
-La contigua ofrece el mejor acceso pero sufre fragmentación externa; la enlazada la elimina pero el acceso directo es secuencial; la indexada combina acceso directo con un bloque de metadatos, que es el diseño adoptado por el VFS de YacheOS.
+La contigua es la más rápida de leer, pero se desperdicia por los huecos. La enlazada aprovecha todo el espacio, pero para llegar al final hay que recorrer la cadena completa. La indexada combina lo mejor de ambas a cambio de un bloque extra, y por eso es la que usa el disco de YacheOS.
 
-### 9.3 Modalidades de E/S
+### 9.3 Cómo se comunica la CPU con los dispositivos
 
-| Modalidad | Intervención de CPU | Ventaja | Costo |
+| Forma | Qué hace la CPU | Ventaja | Desventaja |
 |---|---|---|---|
-| Sondeo (*polling*) | La CPU consulta el dispositivo en un bucle | Simple | Desperdicia ciclos en espera activa |
-| Interrupciones | El dispositivo avisa al terminar | Libera la CPU (modelado en el planificador) | Costo por interrupción y cambio de contexto |
-| DMA | El controlador copia el bloque completo a memoria | Ideal para transferencias grandes | Requiere controlador; compite por el bus |
+| Sondeo (*polling*) | Pregunta una y otra vez si el dispositivo terminó | Muy simple | Gasta CPU esperando |
+| Interrupciones | Hace otra cosa y el dispositivo le avisa al terminar | Aprovecha la CPU | Cada aviso tiene un pequeño costo |
+| DMA | Un controlador copia los datos a memoria sin la CPU | Ideal para transferir mucho | Necesita hardware adicional |
 
-El *buffering* desacopla las velocidades de productor y consumidor; el *spooling* serializa trabajos completos hacia un dispositivo no compartible, como una impresora.
+Además, el *buffering* (usar una zona intermedia) permite que dos partes trabajen a distinta velocidad, y el *spooling* pone en fila los trabajos para un dispositivo que no se puede compartir, como una impresora.
 
 ## 10. M5 · Seguridad y virtualización
 
-### 10.1 Protección
+### 10.1 Permisos
 
-Los inodos almacenan propietario y permisos octales (`0755` en directorios, `0644` en archivos), visibles con `ls -l`. El modelo UNIX `rwx` evalúa tres clases (propietario, grupo, otros). Las contraseñas deben verificarse con un hash lento y salado (bcrypt, scrypt o Argon2), nunca en texto plano.
+Cada archivo del disco simulado tiene dueño y permisos, que se ven con `ls -l`. Por ejemplo, `0644` significa que el dueño puede leer y escribir, y los demás solo leer. Las contraseñas nunca deben guardarse tal cual, sino transformadas con una función especial (*hash*) lenta y con un valor aleatorio añadido, para que no se puedan descubrir aunque alguien robe el archivo.
 
-### 10.2 Cifrado simétrico y asimétrico
+### 10.2 Cifrado
 
-| Aspecto | AES-256-GCM (simétrico) | RSA-2048 OAEP-SHA256 (asimétrico) |
+**Cifrar** es transformar un archivo para que solo pueda leerlo quien tenga la clave. Probamos las dos familias principales con un archivo de prueba de 60 bytes:
+
+![Cifrado simétrico (una clave) y asimétrico (par de claves)](diagramas/cifrado.svg)
+
+| | AES-256-GCM (simétrico) | RSA-2048 (asimétrico) |
 |---|---|---|
-| Clave | Una clave compartida de 256 bits (aleatoria o derivada con Scrypt) | La pública cifra y la privada descifra |
-| Límite de mensaje | 64 KB (tamaño máximo de archivo del VFS) | 190 bytes = 256 − 2·32 − 2 |
-| Integridad | La etiqueta GCM detecta clave incorrecta, un bit alterado o cambio de ruta | Una clave privada ajena produce error |
-| Archivo de prueba (60 B) | 76 B + nonce de 12 B; descifrado exacto | 256 B; descifrado exacto |
+| Claves | Una sola clave que comparten ambas partes | Una pública para cifrar y una privada para descifrar |
+| Tamaño máximo | Todo el archivo (hasta 64 KB) | 190 bytes por mensaje |
+| Si algo falla | Rechaza una clave equivocada o un archivo alterado | Rechaza una clave privada que no corresponde |
+| Resultado | Se recuperaron exactamente los 60 bytes | Se recuperaron exactamente los 60 bytes |
 
-La demostración comprueba que el texto cifrado difiere del original, que se recuperan exactamente los bytes, que una clave incorrecta o un bit alterado fallan, y que RSA rechaza un archivo de 191 B. Para archivos grandes se usa un esquema **híbrido**: RSA protege una clave AES.
+### 10.3 Máquinas virtuales y contenedores
 
-### 10.3 Virtualización
-
-| Criterio | Máquina virtual | Contenedor |
+| | Máquina virtual | Contenedor |
 |---|---|---|
-| Virtualiza | El hardware: cada VM tiene su propio kernel | La vista del SO: comparte el kernel del anfitrión |
-| Aislamiento | Fuerte (frontera: hipervisor) | Menor (namespaces, cgroups) |
-| Recursos y arranque | GB y segundos o minutos | MB y milisegundos o segundos |
-| Ejemplos | KVM, Hyper-V, VirtualBox | Docker, Podman, LXC |
+| Qué imita | Una computadora completa, con su propio sistema operativo | Solo un espacio aislado que comparte el sistema operativo de la computadora |
+| Aislamiento | Muy fuerte | Menor |
+| Tamaño y arranque | Gigabytes; tarda segundos o minutos | Megabytes; tarda milisegundos o segundos |
+| Ejemplos | Hyper-V, VirtualBox | Docker, Podman |
 
-YacheOS no es una máquina virtual ni un contenedor: es un conjunto de procesos de usuario que simulan mecanismos de un SO. Al ejecutarse en WSL2, el servidor corre dentro de una máquina virtual ligera de Hyper-V, un ejemplo real de virtualización.
+YacheOS no es ninguna de las dos: es un programa normal que simula el comportamiento de un sistema operativo. Sin embargo, cuando se ejecuta en WSL2 (Linux dentro de Windows), sí corre dentro de una máquina virtual ligera, un ejemplo real de virtualización.
 
 ## 11. M6 · Sistemas distribuidos
 
-Un sistema distribuido coordina procesos sin memoria compartida mediante **paso de mensajes**. Sin reloj global, un nodo no puede distinguir entre un par lento y uno caído; por eso toda espera necesita un **timeout**. El caso definido para el proyecto (`data/distributed_case.json`) usa dos nodos en `localhost` (A:9101 y B:9102): una solicitud A→B, una respuesta B→A que referencia a la solicitud, y un caso de fallo en el que, con B detenido, A debe informar `TIMEOUT` en 2 s como máximo sin bloquearse.
+Un sistema distribuido está formado por varias computadoras, llamadas **nodos**, que trabajan juntas sin compartir memoria: solo se comunican enviándose mensajes. El problema es que, si un nodo no responde, el otro no puede saber si está lento o si se cayó. Por eso toda espera necesita un **tiempo límite** (*timeout*).
 
-El validador `distributed_trace.py` verifica que cada recepción corresponda a un envío previo sin alteraciones, que los identificadores sean únicos, que la respuesta corresponda a una solicitud recibida y que el caso de fallo registre `TIMEOUT` sin entrega. Sus 16 pruebas fijan el contrato que deben cumplir los nodos.
+Definimos un caso con dos nodos en la misma computadora. A envía un saludo, B responde indicando a qué mensaje contesta, y luego B se detiene: el siguiente mensaje de A no tiene respuesta y, a los 2 segundos, A debe informar `TIMEOUT` y seguir funcionando.
 
-## 12. Pruebas y aseguramiento de calidad
+![Intercambio de mensajes entre dos nodos y el caso de falla](diagramas/mensajes.svg)
 
-### 12.1 Estrategia: oráculos independientes
+Escribimos un validador que revisa el registro de mensajes de los nodos. Comprueba que cada mensaje recibido se haya enviado antes y llegue sin cambios, que no se repitan identificadores, que cada respuesta corresponda a un pedido y que el caso de falla termine en `TIMEOUT`. El validador ya está probado; falta implementar los dos nodos que generarán ese registro.
 
-Cada motor tiene una implementación de referencia en Python escrita a partir de la teoría, sin copiar el código C o Go. Las pruebas de caja negra compilan el motor con `-Wall -Wextra -Werror`, lo ejecutan como lo haría el servidor y comparan cada número con el oráculo. Los artefactos del informe (trazas, diagramas de Gantt, curvas del benchmark) se regeneran en las pruebas: si el motor cambia y el documento no, la prueba falla.
+## 12. Cómo comprobamos que funciona
 
-| Suite | Qué cubre | Resultado |
+### 12.1 La idea del oráculo
+
+Para cada motor escribimos, por separado y a partir de la teoría del libro, una segunda versión del mismo cálculo en Python: el **oráculo**. Las pruebas ejecutan el motor y el oráculo con la misma entrada y comparan cada número. Si difieren aunque sea en una unidad de tiempo, la prueba falla y muestra la primera diferencia.
+
+![Cómo funciona una prueba con oráculo](diagramas/oraculo.svg)
+
+| Conjunto de pruebas | Qué revisa | Resultado |
 |---|---|---:|
-| Pruebas C (`make test`) | Colas, asignador, VFS (64 KB, sin fugas), E/S en el planificador, reemplazo | 4 suites OK |
-| Estrés C (`make stress`) | 50 procesos × 6 algoritmos, memoria al 99.6 %, 1000 traducciones, 10 000 operaciones de cola | 4/4 OK |
-| Python (`pytest`) | Oráculos de CPU, E/S, memoria, reemplazo, asignación; caja negra; Gantt; benchmark; cifrado; mensajes | 184 OK |
-| Go (`go test`) | Endpoints, Task Manager, VFS, terminal, editor, sincronización, concurrencia | 53 OK (1 se omite en Windows) |
-| Integración continua | Todo lo anterior en Ubuntu, más `valgrind` y `go test -race` | En cada *pull request* |
+| Pruebas en C | Filas de procesos, memoria, disco simulado, E/S y reemplazo | 4 conjuntos aprobados |
+| Pruebas de estrés en C | 50 procesos, memoria casi llena (99.6 %), 1000 traducciones | 4 de 4 aprobados |
+| Pruebas en Python | Oráculos, gráficos, experimento del quantum, cifrado y mensajes | 184 aprobadas |
+| Pruebas en Go | Servidor, Task Manager, terminal, editor y sincronización | 53 aprobadas (1 se omite en Windows) |
+| GitHub Actions | Todo lo anterior en Linux, más búsqueda de fugas de memoria y de errores de concurrencia | Se ejecuta en cada cambio |
 
-### 12.2 Defectos detectados y corregidos
+### 12.2 Errores que encontramos a tiempo
 
-- En Round Robin, los procesos que llegan durante el quantum se encolan antes de reinsertar al proceso desalojado (antes se invertía el orden).
-- El envejecimiento reinicia la espera parcial al ejecutar.
-- El motor C rechaza PID duplicados, cero o negativos y ráfagas mal formadas sin producir salida parcial.
-- El buffer acotado cancela con contexto las operaciones bloqueadas, sin dejar goroutines colgadas al reiniciar.
-- Se retiraron del repositorio binarios compilados que se habían versionado por error.
+- **Round Robin:** un proceso que llegaba justo al terminar un turno quedaba detrás del proceso interrumpido, cuando debía ir delante. Se corrigió.
+- **Prioridad con envejecimiento:** la espera acumulada no se reiniciaba al usar la CPU. Se corrigió.
+- **Datos inválidos:** el motor aceptaba números de proceso repetidos o negativos. Ahora los rechaza con un mensaje claro.
+- **Sincronización:** al reiniciar el productor-consumidor podían quedar tareas esperando para siempre. Ahora se cancelan ordenadamente.
+- **Repositorio:** había archivos compilados guardados por error. Se retiraron.
 
-## 13. Estado de cumplimiento
+## 13. Estado del proyecto
 
-| Módulo | Entregado y verificado | Pendiente de integración |
+| Módulo | Terminado y comprobado | Falta integrar |
 |---|---|---|
-| M1 Procesos y planificación | FCFS, SJF, RR, prioridad (con y sin desalojo, con envejecimiento), ráfagas de E/S, `fork/exec`, hilos, Gantt, benchmark | — |
-| M2 Sincronización | Semáforos, productor-consumidor, filósofos con prevención, detector de interbloqueos, análisis de concurrencia | — |
-| M3 Memoria | Asignación contigua, paginación, segmentación, FIFO/LRU/Óptimo en C y Python | — |
-| M4 E/S y archivos | VFS con inodos, terminal, editor, comparación de métodos de asignación, interrupciones en el planificador | Política de asignación seleccionable en C, spooler de impresión, simulación comparativa de sondeo/DMA |
-| M5 Seguridad y virtualización | Cifrado AES-GCM y RSA-OAEP, comparación VM/contenedor, permisos en inodos | Usuarios, `chmod`/`su` y autenticación en la interfaz; endpoint de cifrado |
-| M6 Distribuidos | Caso de prueba y validador del contrato de mensajes | Nodos Go que intercambian los mensajes |
+| M1 Procesos | Cuatro algoritmos (y variantes con interrupción y envejecimiento), E/S, procesos e hilos reales, Gantt, experimento del quantum | — |
+| M2 Sincronización | Semáforos, productor-consumidor, filósofos, detector de interbloqueos | — |
+| M3 Memoria | Asignación contigua, paginación, segmentación, FIFO, LRU y Óptimo | — |
+| M4 Archivos | Disco con inodos, terminal, editor, comparación de métodos de asignación | Elegir el método de asignación desde el disco en C, fila de impresión, simulación de sondeo y DMA |
+| M5 Seguridad | Cifrado AES y RSA, comparación de virtualización, permisos en los archivos | Usuarios, inicio de sesión y cifrado desde la interfaz |
+| M6 Distribuidos | Caso de prueba y validador de mensajes | Los dos nodos que intercambian mensajes |
 
 ## 14. Conclusiones
 
-1. Los módulos M1, M2 y M3 están completos, integrados en la web y verificados contra oráculos independientes; los valores de las prácticas (5.75, 5.25, 9.25/4.0, 7.75; 30480; 5500 y excepción de segmento; Belady 9 → 10) se reproducen exactamente.
-2. El sistema de archivos virtual con inodos, la terminal y el editor funcionan sobre la misma imagen de disco y superaron una auditoría de caja negra sin fugas de bloques.
-3. El experimento del quantum mostró de forma cuantitativa el compromiso entre tiempo de respuesta y costo de cambio de contexto, y que con E/S frecuente la CPU queda ociosa independientemente del quantum.
-4. Comparar cada motor con un oráculo independiente fue la principal garantía de correctitud: detectó errores de un tick, de desempate y de concurrencia antes de que llegaran a la interfaz.
-5. Separar motores, servidor e interfaz mediante contratos JSON permitió que los cuatro integrantes trabajaran en paralelo y validaran su módulo de forma aislada.
+1. Los módulos de procesos, sincronización y memoria están completos y funcionan dentro del escritorio web. Los resultados de las prácticas (5.75, 5.25, 9.25 y 7.75; 30480; 5500 y el acceso rechazado; la anomalía de Belady) se reproducen exactamente.
+2. El disco simulado, la terminal y el editor trabajan sobre los mismos archivos y pasaron todas las pruebas sin perder bloques.
+3. El experimento del quantum mostró con números algo que en papel es difícil de ver: un turno corto mejora la respuesta, pero aumenta el costo de cambiar de proceso.
+4. Escribir un oráculo independiente fue la mejor decisión de calidad del proyecto, porque encontró errores pequeños antes de que llegaran a la interfaz.
+5. Separar la interfaz, el servidor y los motores permitió que los cuatro integrantes trabajaran en paralelo sin bloquearse entre sí.
 
 ## 15. Recomendaciones y trabajo futuro
 
-- Integrar en la interfaz la política seleccionable de asignación de bloques, el spooler y la comparación de sondeo, interrupciones y DMA.
-- Completar el modelo de usuarios con autenticación por hash salado y la verificación de permisos `rwx` en terminal y editor.
-- Exponer el cifrado mediante un endpoint Go reutilizando el contrato JSON ya probado.
-- Implementar los dos nodos Go y conectarlos al validador de trazas existente.
-- Añadir un modo guiado con ejercicios para que el estudiante prediga un resultado antes de ejecutarlo.
+- Completar en la interfaz lo pendiente de M4: elegir el método de asignación, la fila de impresión y la comparación de sondeo, interrupciones y DMA.
+- Agregar usuarios con contraseña protegida y permisos aplicados en la terminal y el editor.
+- Permitir cifrar archivos del disco simulado desde la interfaz.
+- Construir los dos nodos de M6 y conectarlos al validador.
+- Añadir un modo de ejercicios en el que el estudiante prediga el resultado antes de ejecutarlo.
 
 ## Referencias
 
@@ -410,18 +421,47 @@ Cada motor tiene una implementación de referencia en Python escrita a partir de
 - Python Cryptographic Authority. *cryptography*: documentación de AES-GCM, RSA-OAEP y Scrypt.
 - Repositorio del proyecto: https://github.com/santiago2706/YaCheOS
 
-## Anexo A. Manual de ejecución
+## Anexo A. Glosario
 
-**Requisitos:** Go 1.21 o superior, GCC (MinGW en Windows), Python 3.11 o superior y un navegador moderno.
+| Término | Significado sencillo |
+|---|---|
+| Proceso | Un programa que se está ejecutando |
+| PCB | Ficha con los datos de un proceso: número, estado, tiempo de CPU y memoria |
+| Planificador | Parte del sistema que decide qué proceso usa la CPU |
+| Quantum | Duración del turno de CPU en Round Robin |
+| Cambio de contexto | Guardar el estado de un proceso y cargar el de otro; cuesta un poco de tiempo |
+| Interrupción | Aviso de un dispositivo a la CPU de que terminó un trabajo |
+| E/S | Entrada/salida: comunicación con disco, teclado, pantalla, red, etc. |
+| Hilo | Tarea dentro de un proceso que comparte su memoria |
+| Condición de carrera | Error en el que el resultado depende de qué tarea llegó primero |
+| Sección crítica | Parte del código que solo una tarea debe ejecutar a la vez |
+| Semáforo / mutex | Contador que ordena el acceso a un recurso; el mutex solo vale 0 o 1 |
+| Interbloqueo (*deadlock*) | Tareas que se esperan entre sí para siempre |
+| MMU | Parte del hardware que traduce direcciones de memoria |
+| Página / marco | Trozos del mismo tamaño en que se dividen el programa y la memoria física |
+| Fallo de página | Se necesita una página que no está en memoria |
+| Fragmentación externa | Hay memoria libre, pero repartida en huecos demasiado pequeños |
+| Inodo | Ficha de un archivo con su dueño, permisos, tamaño y ubicación de sus bloques |
+| VFS | Sistema de archivos virtual: el disco simulado de YacheOS |
+| Cifrado | Transformar datos para que solo los lea quien tenga la clave |
+| Nodo | Cada computadora de un sistema distribuido |
+| Timeout | Tiempo máximo de espera antes de dar algo por fallido |
+| Oráculo | Segunda versión independiente de un cálculo, usada para comprobar el resultado |
+| JSON | Formato de texto ordenado para intercambiar datos entre programas |
+| Rama, commit, pull request | Copia de trabajo, cambio guardado y solicitud de revisión en Git |
+
+## Anexo B. Cómo ejecutar YacheOS
+
+**Requisitos:** Go 1.21 o superior, un compilador de C (GCC, o MinGW en Windows), Python 3.11 o superior y un navegador.
 
 ```powershell
 git clone https://github.com/santiago2706/YaCheOS.git
 cd YaCheOS
 make -C src/core_c                        # en Windows: mingw32-make -C src/core_c
-go run ./cmd/server                       # abrir http://localhost:8080
+go run ./cmd/server                       # luego abrir http://localhost:8080
 ```
 
-**Verificación de calidad:**
+**Para ejecutar todas las pruebas:**
 
 ```powershell
 make -C src/core_c test
@@ -430,27 +470,30 @@ python -m pytest -q tests_python
 go test -count=1 ./...
 ```
 
-**Demostraciones por línea de comandos:**
+## Anexo C. Comandos de la terminal
 
-```powershell
-python tests_python/io_benchmark.py       # benchmark del quantum
-python tests_python/file_allocation.py    # métodos de asignación
-python tests_python/crypto_demo.py demo   # cifrado AES y RSA
-```
-
-## Anexo B. Comandos de la terminal de YacheOS
-
-| Comando | Función |
+| Comando | Qué hace |
 |---|---|
-| `help` | Lista los comandos disponibles |
-| `ps` | Muestra los procesos de la simulación (PID, estado, ráfagas, memoria) |
-| `run <algoritmo> [archivo] [q]` | Ejecuta el planificador C (FCFS, SJF, RR, PRIORIDAD) |
-| `kill <PID>` | Termina un proceso y libera su bloque de memoria |
-| `mmu <dirección> [tamaño_página]` | Traduce una dirección virtual por paginación |
-| `seg <segmento> <desplazamiento>` | Traduce por segmentación y detecta violaciones de límite |
+| `help` | Muestra todos los comandos |
+| `ps` | Lista los procesos de la simulación |
+| `run <algoritmo> [archivo] [turno]` | Ejecuta la planificación (FCFS, SJF, RR o PRIORIDAD) |
+| `kill <PID>` | Termina un proceso y libera su memoria |
+| `mmu <dirección>` | Traduce una dirección por paginación |
+| `seg <segmento> <posición>` | Traduce por segmentación y detecta accesos prohibidos |
 | `replace [marcos]` | Compara FIFO, LRU y Óptimo |
 | `sync status`, `sync step`, `sync deadlock`, `sync preventive` | Controla la simulación de sincronización |
-| `open tasks`, `open sync`, `open about` | Abre la ventana correspondiente |
-| `ls [-l] [ruta]`, `mkdir`, `cd`, `pwd` | Navegación del sistema de archivos virtual |
-| `cat`, `write <archivo> <texto>`, `rm` | Lectura, escritura y borrado de archivos |
+| `open tasks`, `open sync`, `open about` | Abre una ventana del escritorio |
+| `ls [-l]`, `mkdir`, `cd`, `pwd` | Recorre y crea carpetas en el disco simulado |
+| `cat`, `write <archivo> <texto>`, `rm` | Lee, escribe y borra archivos |
 | `uname -a`, `date`, `echo` | Utilidades del sistema simulado |
+
+## Anexo D. Servicios del servidor
+
+| Dirección | Para qué sirve |
+|---|---|
+| `/api/v1/simulation` | Estado de la simulación de procesos |
+| `/api/v1/cpu/schedule` | Ejecuta la planificación en el motor C |
+| `/api/v1/process/demo`, `/api/v1/thread/demo` | Demostraciones de procesos e hilos reales |
+| `/api/v1/memory/map`, `/translate`, `/replace` | Mapa de memoria, traducción y reemplazo de páginas |
+| `/api/v1/sync/status`, `/api/v1/sync/step` | Estado y avance de filósofos y productor-consumidor |
+| `/api/v1/vfs/...` | Operaciones del disco simulado y del Bloc de Notas |
