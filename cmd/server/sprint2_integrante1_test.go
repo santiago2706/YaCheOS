@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,9 @@ func TestCPUSchedule15ProcessesUnder200ms(t *testing.T) {
 // TestCPUScheduleFailingCBinaryReturns400 verifica que un fallo del motor C
 // produzca HTTP 400 detallado y que el servidor siga respondiendo (sin panic).
 func TestCPUScheduleFailingCBinaryReturns400(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("el motor C falso es un script #!/bin/sh; Windows no puede ejecutarlo (CI lo cubre en Linux)")
+	}
 	baseDir := t.TempDir()
 	binDir := filepath.Join(baseDir, "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {

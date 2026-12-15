@@ -56,3 +56,7 @@ src/core_c/process_demo
 src/core_c/scheduler
 src/core_c/memory_cli
 src/core_c/vfs_cli
+
+# Binario de reemplazo y HTML temporal del dossier
+src/core_c/page_replacement
+docs/dossier_final.html
