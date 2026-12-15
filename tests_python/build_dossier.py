@@ -239,11 +239,11 @@ def table_of_contents(headings):
     return "".join(out)
 
 
-def render_document(markdown, base_dir):
+def render_document(markdown, base_dir, title="YacheOS — Dossier final"):
     body, _ = markdown_to_html(markdown)
     base = Path(base_dir).resolve().as_uri() + "/"
     return (f'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><base href="{base}">'
-            f"<title>YacheOS — Dossier final</title><style>{CSS}</style></head><body>{body}</body></html>\n")
+            f"<title>{html.escape(title)}</title><style>{CSS}</style></head><body>{body}</body></html>\n")
 
 
 def find_browser(explicit=None):
@@ -258,7 +258,7 @@ def print_pdf(browser, html_path, pdf_path):
     with tempfile.TemporaryDirectory() as profile:
         completed = subprocess.run([browser, "--headless", "--disable-gpu", "--no-first-run",
                                     f"--user-data-dir={profile}", "--no-pdf-header-footer",
-                                    "--allow-file-access-from-files", f"--print-to-pdf={pdf_path}",
+                                    "--allow-file-access-from-files", f"--print-to-pdf={Path(pdf_path).resolve()}",
                                     Path(html_path).resolve().as_uri()],
                                    capture_output=True, text=True, timeout=180)
     if completed.returncode != 0 or not Path(pdf_path).is_file():
@@ -270,9 +270,10 @@ def main(argv=None):
     parser.add_argument("--source", type=Path, default=SOURCE)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--browser")
+    parser.add_argument("--title", default="YacheOS — Dossier final")
     parser.add_argument("--html-only", action="store_true")
     args = parser.parse_args(argv)
-    document = render_document(args.source.read_text(encoding="utf-8"), args.source.parent)
+    document = render_document(args.source.read_text(encoding="utf-8"), args.source.parent, args.title)
     html_path = args.output.with_suffix(".html")
     html_path.write_text(document, encoding="utf-8")
     if args.html_only:
