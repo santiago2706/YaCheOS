@@ -349,6 +349,7 @@ func (h *CoreHandlers) HandleSyncStatus(w http.ResponseWriter, r *http.Request) 
 
 	// 2. Snapshot de buffer: GetState y GetEvents ya devuelven copias profundas (Deep Copy)
 	count, items, mutexVal, emptyVal, fullVal := bb.GetState()
+	events := bb.GetEvents()
 
 	res := map[string]any{
 		"philosophers": map[string]any{
@@ -370,7 +371,8 @@ func (h *CoreHandlers) HandleSyncStatus(w http.ResponseWriter, r *http.Request) 
 				"vacios": emptyVal,
 				"llenos": fullVal,
 			},
-			"events": bb.GetEvents(),
+			"events":   events,
+			"analysis": syncgo.AnalyzeConcurrency(events),
 		},
 	}
 
@@ -407,30 +409,19 @@ func (h *CoreHandlers) HandleSyncStep(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	} else if action == "produce" {
-		done := make(chan struct{})
-		go func() {
-			bb.Produce(1, int(time.Now().Unix()%1000))
-			close(done)
-		}()
-		select {
-		case <-done:
-		case <-time.After(25 * time.Millisecond):
-		}
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Millisecond)
+		defer cancel()
+		_ = bb.ProduceContext(ctx, 1, int(time.Now().Unix()%1000))
 	} else if action == "consume" {
-		done := make(chan struct{})
-		go func() {
-			bb.Consume(1)
-			close(done)
-		}()
-		select {
-		case <-done:
-		case <-time.After(25 * time.Millisecond):
-		}
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Millisecond)
+		defer cancel()
+		_, _ = bb.ConsumeContext(ctx, 1)
 	} else if action == "reset" {
 		// Aquí sí requerimos Lock completo (Write) para cambiar la simulación
 		h.mu.Lock()
 		h.buffer.StopPending() // Aborta las goroutines atrapadas del buffer anterior
-		h.philosophers = syncgo.NewDiningPhilosophers(h.philosophers.Mode)
+		snapshot, _ := h.philosophers.GetSnapshotAndReport()
+		h.philosophers = syncgo.NewDiningPhilosophers(snapshot.Mode)
 		h.buffer = syncgo.NewBoundedBuffer(5)
 		h.mu.Unlock()
 	}
