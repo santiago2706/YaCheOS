@@ -69,6 +69,9 @@ func setupRouter(webDir, dataDir, baseDir string) http.Handler {
 	mux.HandleFunc("/api/v1/vfs/editor/open", core.HandleVFSEditorOpen)
 	mux.HandleFunc("/api/v1/vfs/editor/save", core.HandleVFSEditorSave)
 
+	// Endpoint de Sistemas Distribuidos M6 (Sprint 5 - S5.0)
+	mux.HandleFunc("/api/v1/distributed/demo", core.HandleDistributedDemo)
+
 	// Endpoint de verificación de estado y bienvenida del sistema
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -108,6 +111,7 @@ func main() {
 	log.Println("    - POST/GET /api/v1/vfs/ls")
 	log.Println("    - POST     /api/v1/vfs/mkdir | cd | cat | write | rm")
 	log.Println("    - POST     /api/v1/vfs/editor/open | editor/save")
+	log.Println("    - GET      /api/v1/distributed/demo")
 	log.Println("==================================================")
 
 	if err := http.ListenAndServe(addr, handler); err != nil {
