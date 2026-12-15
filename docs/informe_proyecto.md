@@ -43,7 +43,7 @@ YacheOS se abre en el navegador y se parece a un escritorio con ventanas. Desde 
 
 Para asegurarnos de que cada número es correcto, escribimos una segunda versión independiente de cada cálculo, a la que llamamos **oráculo**. Unas pruebas automáticas comparan ambos resultados cada vez que alguien cambia el código. Gracias a esto, el simulador reproduce exactamente los valores de las prácticas del curso, por ejemplo una espera promedio de 9.25 en Round Robin, la traducción de la dirección 10000 a la 30480 y la anomalía de Belady.
 
-Los módulos de procesos (M1), sincronización (M2) y memoria (M3) están completos. Los de archivos (M4), seguridad (M5) y sistemas distribuidos (M6) tienen su base terminada y comprobada, y lo que falta integrar se indica con claridad en la sección 13. Las palabras técnicas que aparecen se explican la primera vez que se usan y también en el glosario del Anexo A.
+Los módulos de procesos (M1), sincronización (M2), memoria (M3) y sistemas distribuidos (M6) están completos. Los de archivos (M4) y seguridad (M5) tienen su base terminada y comprobada, y lo que falta integrar se indica con claridad en la sección 13. Las palabras técnicas que aparecen se explican la primera vez que se usan y también en el glosario del Anexo A.
 
 ## 1. Introducción
 
@@ -360,7 +360,13 @@ Definimos un caso con dos nodos en la misma computadora. A envía un saludo, B r
 
 ![Intercambio de mensajes entre dos nodos y el caso de falla](diagramas/mensajes.svg)
 
-Escribimos un validador que revisa el registro de mensajes de los nodos. Comprueba que cada mensaje recibido se haya enviado antes y llegue sin cambios, que no se repitan identificadores, que cada respuesta corresponda a un pedido y que el caso de falla termine en `TIMEOUT`. El validador ya está probado; falta implementar los dos nodos que generarán ese registro.
+Los dos nodos están hechos en Go. Cada uno tiene su propio *socket* TCP (la "puerta" por la que un programa recibe mensajes de la red) y pueden ejecutarse como **dos procesos separados** del sistema operativo con `go run ./cmd/node demo`. Los mensajes viajan como texto JSON. Para que B "se detenga", deja de contestar pero sigue con su puerta abierta, igual que una computadora colgada: A no recibe un rechazo inmediato, sino silencio, y a los 2000 ms informa `TIMEOUT` y sigue funcionando.
+
+Como cada nodo tiene su propio reloj, no se puede ordenar el registro por la hora. Usamos un **reloj de Lamport**: un contador que viaja dentro de cada mensaje y que el receptor adelanta al recibirlo. Así, si un evento causó otro, siempre tiene un número menor, y el registro de los dos nodos se puede unir en el orden correcto.
+
+Para revisar el resultado escribimos un validador que comprueba que cada mensaje recibido se haya enviado antes y llegue sin cambios, que no se repitan identificadores, que cada respuesta corresponda a un pedido y que el caso de falla termine en `TIMEOUT`. Las pruebas ejecutan los nodos reales y pasan su registro por este validador. En el escritorio, el comando `nodes` de la terminal ejecuta el caso y muestra cada mensaje junto con el veredicto del validador.
+
+![El comando nodes: A y B intercambian mensajes, B deja de responder y A informa TIMEOUT](capturas/08_nodos_m6.png)
 
 ## 12. Cómo comprobamos que funciona
 
@@ -374,8 +380,8 @@ Para cada motor escribimos, por separado y a partir de la teoría del libro, una
 |---|---|---:|
 | Pruebas en C | Filas de procesos, memoria, disco simulado, E/S y reemplazo | 4 conjuntos aprobados |
 | Pruebas de estrés en C | 50 procesos, memoria casi llena (99.6 %), 1000 traducciones | 4 de 4 aprobados |
-| Pruebas en Python | Oráculos, gráficos, experimento del quantum, cifrado y mensajes | 184 aprobadas |
-| Pruebas en Go | Servidor, Task Manager, terminal, editor y sincronización | 53 aprobadas (1 se omite en Windows) |
+| Pruebas en Python | Oráculos, gráficos, experimento del quantum, cifrado y los nodos reales de M6 | 185 aprobadas |
+| Pruebas en Go | Servidor, Task Manager, terminal, editor, sincronización y nodos de M6 | 58 aprobadas (1 se omite en Windows) |
 | GitHub Actions | Todo lo anterior en Linux, más búsqueda de fugas de memoria y de errores de concurrencia | Se ejecuta en cada cambio |
 
 ### 12.2 Errores que encontramos a tiempo
@@ -395,7 +401,7 @@ Para cada motor escribimos, por separado y a partir de la teoría del libro, una
 | M3 Memoria | Asignación contigua, paginación, segmentación, FIFO, LRU y Óptimo | — |
 | M4 Archivos | Disco con inodos, terminal, editor, comparación de métodos de asignación | Elegir el método de asignación desde el disco en C, fila de impresión, simulación de sondeo y DMA |
 | M5 Seguridad | Cifrado AES y RSA, comparación de virtualización, permisos en los archivos | Usuarios, inicio de sesión y cifrado desde la interfaz |
-| M6 Distribuidos | Caso de prueba y validador de mensajes | Los dos nodos que intercambian mensajes |
+| M6 Distribuidos | Dos nodos con TCP y reloj de Lamport, aviso de `TIMEOUT`, validador y comando `nodes` | — |
 
 ## 14. Conclusiones
 
@@ -403,14 +409,15 @@ Para cada motor escribimos, por separado y a partir de la teoría del libro, una
 2. El disco simulado, la terminal y el editor trabajan sobre los mismos archivos y pasaron todas las pruebas sin perder bloques.
 3. El experimento del quantum mostró con números algo que en papel es difícil de ver: un turno corto mejora la respuesta, pero aumenta el costo de cambiar de proceso.
 4. Escribir un oráculo independiente fue la mejor decisión de calidad del proyecto, porque encontró errores pequeños antes de que llegaran a la interfaz.
-5. Separar la interfaz, el servidor y los motores permitió que los cuatro integrantes trabajaran en paralelo sin bloquearse entre sí.
+5. En sistemas distribuidos comprobamos que un nodo caído no siempre rechaza la conexión: a veces solo calla. Por eso el tiempo límite es indispensable, y el reloj de Lamport permitió ordenar lo que pasó en dos procesos sin un reloj común.
+6. Separar la interfaz, el servidor y los motores permitió que los cuatro integrantes trabajaran en paralelo sin bloquearse entre sí.
 
 ## 15. Recomendaciones y trabajo futuro
 
 - Completar en la interfaz lo pendiente de M4: elegir el método de asignación, la fila de impresión y la comparación de sondeo, interrupciones y DMA.
 - Agregar usuarios con contraseña protegida y permisos aplicados en la terminal y el editor.
 - Permitir cifrar archivos del disco simulado desde la interfaz.
-- Construir los dos nodos de M6 y conectarlos al validador.
+- Extender M6 a más de dos nodos y a computadoras distintas, con reintentos cuando un mensaje no recibe respuesta.
 - Añadir un modo de ejercicios en el que el estudiante prediga el resultado antes de ejecutarlo.
 
 ## Referencias
@@ -445,6 +452,8 @@ Para cada motor escribimos, por separado y a partir de la teoría del libro, una
 | VFS | Sistema de archivos virtual: el disco simulado de YacheOS |
 | Cifrado | Transformar datos para que solo los lea quien tenga la clave |
 | Nodo | Cada computadora de un sistema distribuido |
+| Socket TCP | Punto de conexión por el que un programa envía y recibe datos por la red |
+| Reloj de Lamport | Contador que viaja en los mensajes y permite ordenar eventos de varias computadoras sin un reloj común |
 | Timeout | Tiempo máximo de espera antes de dar algo por fallido |
 | Oráculo | Segunda versión independiente de un cálculo, usada para comprobar el resultado |
 | JSON | Formato de texto ordenado para intercambiar datos entre programas |
@@ -460,6 +469,8 @@ cd YaCheOS
 make -C src/core_c                        # en Windows: mingw32-make -C src/core_c
 go run ./cmd/server                       # luego abrir http://localhost:8080
 ```
+
+**Para ver los dos nodos de M6 como procesos separados:** `go run ./cmd/node demo`
 
 **Para ejecutar todas las pruebas:**
 
@@ -482,6 +493,7 @@ go test -count=1 ./...
 | `seg <segmento> <posición>` | Traduce por segmentación y detecta accesos prohibidos |
 | `replace [marcos]` | Compara FIFO, LRU y Óptimo |
 | `sync status`, `sync step`, `sync deadlock`, `sync preventive` | Controla la simulación de sincronización |
+| `nodes` | Ejecuta los dos nodos de M6 y muestra sus mensajes y el `TIMEOUT` |
 | `open tasks`, `open sync`, `open about` | Abre una ventana del escritorio |
 | `ls [-l]`, `mkdir`, `cd`, `pwd` | Recorre y crea carpetas en el disco simulado |
 | `cat`, `write <archivo> <texto>`, `rm` | Lee, escribe y borra archivos |
@@ -497,3 +509,4 @@ go test -count=1 ./...
 | `/api/v1/memory/map`, `/translate`, `/replace` | Mapa de memoria, traducción y reemplazo de páginas |
 | `/api/v1/sync/status`, `/api/v1/sync/step` | Estado y avance de filósofos y productor-consumidor |
 | `/api/v1/vfs/...` | Operaciones del disco simulado y del Bloc de Notas |
+| `/api/v1/distributed/demo` | Ejecuta los dos nodos de M6 y valida su registro de mensajes |
