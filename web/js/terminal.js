@@ -180,6 +180,10 @@ class TerminalCLI {
         this.handleSyncCommand(rawCmd, args);
         break;
 
+      case 'nodes':
+        this.handleNodesCommand(rawCmd);
+        break;
+
       case 'open':
         this.handleOpenCommand(rawCmd, args);
         break;
@@ -219,7 +223,7 @@ class TerminalCLI {
 
   getHelpOutput() {
     return `
-<div class="term-bold term-cyan">Comandos Disponibles en YacheOS CLI (Módulos 1, 2, 3 y VFS de M4):</div>
+<div class="term-bold term-cyan">Comandos Disponibles en YacheOS CLI (Módulos 1 a 4 y M6):</div>
 <table class="term-table">
   <thead>
     <tr>
@@ -263,6 +267,10 @@ class TerminalCLI {
     <tr>
       <td><span class="term-green">sync &lt;status|step|deadlock|preventive&gt;</span></td>
       <td>Controla la sincronización concurrente (filósofos y buffer en Go) (M2).</td>
+    </tr>
+    <tr>
+      <td><span class="term-green">nodes</span></td>
+      <td>Dos nodos se envían mensajes por TCP; si B deja de responder, A informa TIMEOUT (M6).</td>
     </tr>
     <tr>
       <td><span class="term-green">open &lt;tasks|sync|about&gt;</span></td>
@@ -579,6 +587,44 @@ class TerminalCLI {
       }
     } catch (err) {
       this.appendEntry(rawCmd, `<span class="term-rose">Error sync: ${this.escapeHtml(err.message)}</span>`);
+    }
+  }
+  async handleNodesCommand(rawCmd) {
+    try {
+      const res = await fetch('/api/v1/distributed/demo');
+      const data = await res.json();
+      if (!res.ok) {
+        this.appendEntry(rawCmd, `<span class="term-rose">Error en los nodos: ${this.escapeHtml(data.error || '')}</span>`);
+        return;
+      }
+      const colors = { SEND: 'term-cyan', RECEIVE: 'term-green', TIMEOUT: 'term-amber', ERROR: 'term-rose' };
+      const rows = data.trace.map((e) => {
+        let detail = this.escapeHtml(e.content || '');
+        if (e.in_reply_to) detail += ` <span class="term-gray">(responde a ${this.escapeHtml(e.in_reply_to)})</span>`;
+        if (e.event === 'TIMEOUT' || e.event === 'ERROR') detail = `sin respuesta tras ${e.elapsed_ms} ms`;
+        return `<tr><td>${e.seq}</td><td>${this.escapeHtml(e.node)}</td><td><span class="${colors[e.event] || ''}">${e.event}</span></td>`
+          + `<td>${this.escapeHtml(e.message_id)}</td><td>${this.escapeHtml(e.from)} → ${this.escapeHtml(e.to)}</td><td>${detail}</td></tr>`;
+      }).join('');
+      const nodes = data.nodes.map((n) => `${this.escapeHtml(n.id)} = ${this.escapeHtml(n.host)}:${n.port}`).join(' | ');
+      const v = data.validation || {};
+      let verdict = `<span class="term-gray">${this.escapeHtml(v.note || 'Sin validación')}</span>`;
+      if (v.valid === true) {
+        verdict = '<span class="term-green term-bold">✔ Traza válida según el oráculo (distributed_trace.py)</span>';
+      } else if (v.valid === false) {
+        verdict = `<span class="term-rose term-bold">✖ Traza inválida:</span> ${this.escapeHtml((v.problems || []).join('; '))}`;
+      }
+      this.appendEntry(rawCmd, `
+<div class="term-green term-bold">[Sistemas Distribuidos - Paso de mensajes M6]</div>
+<div>Nodos: <span class="term-cyan">${nodes}</span> | Plazo: <span class="term-amber">${data.timeout_ms} ms</span> | Nodo detenido: ${this.escapeHtml(data.stopped_node)}</div>
+<table class="term-table">
+  <thead><tr><th>Seq</th><th>Nodo</th><th>Evento</th><th>Mensaje</th><th>Ruta</th><th>Detalle</th></tr></thead>
+  <tbody>${rows}</tbody>
+</table>
+<div style="margin-top:4px;">Resultado de la falla: <span class="term-amber term-bold">${this.escapeHtml(data.failure_status)}</span> · A siguió funcionando.</div>
+<div>${verdict}</div>
+      `);
+    } catch (err) {
+      this.appendEntry(rawCmd, `<span class="term-rose">Error al ejecutar los nodos: ${this.escapeHtml(err.message)}</span>`);
     }
   }
   // ---------- Comandos del VFS (S3.3) ----------
