@@ -4,7 +4,7 @@ Simulador web de los módulos M1 (procesos, hilos y CPU), M2 (sincronización), 
 
 ## Requisitos
 
-Go, Python 3 con `pytest` y GCC. Para la demostración real de `fork/exec/waitpid` se necesita Linux o Ubuntu en WSL. Los procesos y PID de C son reales únicamente en ese demostrador; los del Task Manager son simulados.
+Go, Python 3 y GCC. Las dependencias de Python se instalan con `python -m pip install -r tests_python/requirements.txt` (`pytest` y `cryptography`). Para la demostración real de `fork/exec/waitpid` se necesita Linux o Ubuntu en WSL. Los procesos y PID de C son reales únicamente en ese demostrador; los del Task Manager son simulados.
 
 ## Compilar los motores C
 
@@ -60,6 +60,19 @@ Para comprobar carreras de Go: `go test -race ./src/sync_go ./cmd/server`. En Wi
 5. En la terminal, probar el VFS del Sprint 3: `mkdir docs`, `cd docs`, `write nota.txt hola`, `ls -l` y `cat nota.txt`. Abrir Bloc de Notas desde el escritorio o Inicio para crear/editar texto; la nota guardada también aparece en `cat`. Los archivos persisten mientras el servidor siga activo. Detalles: [VFS y editor concurrente](docs/sprint1_vfs_editor.md) y [terminal VFS](docs/sprint3_integrante1.md).
 
 Las entradas de referencia están en `data/` y `tests_python/fixtures/`. Las trazas C, SVG e informe comparativo están en [docs/informe_tecnico_beta.md](docs/informe_tecnico_beta.md).
+
+## Segunda mitad: QA, analítica y dossier
+
+| Tarea | Documento | Reproducir |
+|---|---|---|
+| S3.5 asignación contigua, enlazada e indexada (oráculo) | [docs/asignacion_archivos.md](docs/asignacion_archivos.md) | `python tests_python/file_allocation.py` |
+| S4.4 benchmark del quantum con ráfagas de E/S | [docs/benchmark_es.md](docs/benchmark_es.md) | `python tests_python/io_benchmark.py` |
+| S4.7 cifrado AES-GCM y RSA-OAEP | [docs/seguridad_cifrado.md](docs/seguridad_cifrado.md) | `python tests_python/crypto_demo.py demo` |
+| S4.8 máquina virtual frente a contenedor | [docs/virtualizacion.md](docs/virtualizacion.md) | — |
+| S5.0 validación de trazas entre nodos | [data/distributed_case.json](data/distributed_case.json) | `python tests_python/distributed_trace.py --trace traza.json` |
+| S5.3 dossier final y guía de demostración | [docs/dossier_final.pdf](docs/dossier_final.pdf) | `python tests_python/build_dossier.py` (Chrome o Edge) |
+
+Las suites `test_page_replacement_c.py`, `test_vfs_cli.py` y `test_io_benchmark.py` compilan los motores C y los comparan con los oráculos Python (reemplazo, VFS de 64 KB y Round Robin con E/S).
 
 ## API principal
 
