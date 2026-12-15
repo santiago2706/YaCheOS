@@ -1,10 +1,14 @@
 package syncgo
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
 )
+
+var errBufferStopped = errors.New("buffer detenido")
 
 // SyncEvent representa un evento registrado durante la simulación de sincronización.
 type SyncEvent struct {
@@ -26,10 +30,13 @@ type BoundedBuffer struct {
 	events   []SyncEvent
 	eventsMu sync.Mutex
 	active   bool // Bandera para gestionar la cancelación de operaciones pendientes
+	ctx      context.Context
+	cancel   context.CancelFunc
 }
 
 // NewBoundedBuffer inicializa el buffer con capacidad definida, sus 3 semáforos y estado activo.
 func NewBoundedBuffer(capacity int) *BoundedBuffer {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &BoundedBuffer{
 		capacity: capacity,
 		buffer:   make([]int, 0, capacity),
@@ -38,6 +45,8 @@ func NewBoundedBuffer(capacity int) *BoundedBuffer {
 		full:     NewCountingSemaphore(0),
 		events:   make([]SyncEvent, 0),
 		active:   true,
+		ctx:      ctx,
+		cancel:   cancel,
 	}
 }
 
@@ -54,13 +63,7 @@ func (bb *BoundedBuffer) StopPending() {
 	bb.bufMu.Lock()
 	bb.active = false
 	bb.bufMu.Unlock()
-
-	// Enviar señales suficientes para desbloquear cualquier goroutine atrapada
-	for i := 0; i < bb.capacity+10; i++ {
-		bb.empty.Signal()
-		bb.full.Signal()
-		bb.mutex.Signal()
-	}
+	bb.cancel()
 }
 
 func (bb *BoundedBuffer) recordEvent(actor, action, details string, bufLen int) {
@@ -84,21 +87,33 @@ func (bb *BoundedBuffer) lenSafe() int {
 
 // Produce inserta un elemento respetando el orden canónico de semáforos: empty -> mutex -> insert -> signal mutex -> signal full.
 func (bb *BoundedBuffer) Produce(producerID int, item int) {
+	_ = bb.ProduceContext(context.Background(), producerID, item)
+}
+
+// ProduceContext inserta un elemento o termina al cancelarse el contexto.
+func (bb *BoundedBuffer) ProduceContext(ctx context.Context, producerID int, item int) error {
 	if !bb.isActive() {
-		return
+		return errBufferStopped
 	}
+	opCtx, stop := bb.operationContext(ctx)
+	defer stop()
 	actor := fmt.Sprintf("Productor-%d", producerID)
 
 	// 1. Coordinación de Bloqueo por falta de espacio
 	blockedEmpty := false
-	bb.empty.WaitNotify(func() {
+	if err := bb.empty.WaitNotifyContext(opCtx, func() {
 		blockedEmpty = true
 		bb.recordEvent(actor, "BLOCKED", "Buffer lleno. Productor bloqueado esperando espacio.", bb.lenSafe())
-	})
+	}); err != nil {
+		if blockedEmpty {
+			bb.recordEvent(actor, "CANCELLED", "Espera cancelada por falta de espacio.", bb.lenSafe())
+		}
+		return err
+	}
 
 	if !bb.isActive() {
 		bb.empty.Signal()
-		return
+		return errBufferStopped
 	}
 
 	if blockedEmpty {
@@ -107,15 +122,21 @@ func (bb *BoundedBuffer) Produce(producerID int, item int) {
 
 	// 2. Coordinación de Bloqueo por exclusión mutua
 	blockedMutex := false
-	bb.mutex.WaitNotify(func() {
+	if err := bb.mutex.WaitNotifyContext(opCtx, func() {
 		blockedMutex = true
 		bb.recordEvent(actor, "BLOCKED_MUTEX", "Esperando exclusión mutua (sección crítica ocupada).", bb.lenSafe())
-	})
+	}); err != nil {
+		bb.empty.Signal()
+		if blockedMutex {
+			bb.recordEvent(actor, "CANCELLED", "Espera cancelada por exclusión mutua.", bb.lenSafe())
+		}
+		return err
+	}
 
 	if !bb.isActive() {
 		bb.mutex.Signal()
 		bb.empty.Signal()
-		return
+		return errBufferStopped
 	}
 
 	if blockedMutex {
@@ -124,6 +145,12 @@ func (bb *BoundedBuffer) Produce(producerID int, item int) {
 
 	// Sección crítica
 	bb.bufMu.Lock()
+	if !bb.active {
+		bb.bufMu.Unlock()
+		bb.mutex.Signal()
+		bb.empty.Signal()
+		return errBufferStopped
+	}
 	bb.buffer = append(bb.buffer, item)
 	currentLen := len(bb.buffer)
 	bb.bufMu.Unlock()
@@ -133,25 +160,39 @@ func (bb *BoundedBuffer) Produce(producerID int, item int) {
 	// Liberar siempre mutex antes de signal full
 	bb.mutex.Signal()
 	bb.full.Signal()
+	return nil
 }
 
 // Consume extrae un elemento respetando: full -> mutex -> extract -> signal mutex -> signal empty.
 func (bb *BoundedBuffer) Consume(consumerID int) int {
+	item, _ := bb.ConsumeContext(context.Background(), consumerID)
+	return item
+}
+
+// ConsumeContext extrae un elemento o termina al cancelarse el contexto.
+func (bb *BoundedBuffer) ConsumeContext(ctx context.Context, consumerID int) (int, error) {
 	if !bb.isActive() {
-		return -1
+		return -1, errBufferStopped
 	}
+	opCtx, stop := bb.operationContext(ctx)
+	defer stop()
 	actor := fmt.Sprintf("Consumidor-%d", consumerID)
 
 	// 1. Coordinación de Bloqueo por falta de datos
 	blockedFull := false
-	bb.full.WaitNotify(func() {
+	if err := bb.full.WaitNotifyContext(opCtx, func() {
 		blockedFull = true
 		bb.recordEvent(actor, "BLOCKED", "Buffer vacío. Consumidor bloqueado esperando datos.", bb.lenSafe())
-	})
+	}); err != nil {
+		if blockedFull {
+			bb.recordEvent(actor, "CANCELLED", "Espera cancelada por falta de datos.", bb.lenSafe())
+		}
+		return -1, err
+	}
 
 	if !bb.isActive() {
 		bb.full.Signal()
-		return -1
+		return -1, errBufferStopped
 	}
 
 	if blockedFull {
@@ -160,15 +201,21 @@ func (bb *BoundedBuffer) Consume(consumerID int) int {
 
 	// 2. Coordinación de Bloqueo por exclusión mutua
 	blockedMutex := false
-	bb.mutex.WaitNotify(func() {
+	if err := bb.mutex.WaitNotifyContext(opCtx, func() {
 		blockedMutex = true
 		bb.recordEvent(actor, "BLOCKED_MUTEX", "Esperando exclusión mutua (sección crítica ocupada).", bb.lenSafe())
-	})
+	}); err != nil {
+		bb.full.Signal()
+		if blockedMutex {
+			bb.recordEvent(actor, "CANCELLED", "Espera cancelada por exclusión mutua.", bb.lenSafe())
+		}
+		return -1, err
+	}
 
 	if !bb.isActive() {
 		bb.mutex.Signal()
 		bb.full.Signal()
-		return -1
+		return -1, errBufferStopped
 	}
 
 	if blockedMutex {
@@ -177,6 +224,12 @@ func (bb *BoundedBuffer) Consume(consumerID int) int {
 
 	// Sección crítica
 	bb.bufMu.Lock()
+	if !bb.active {
+		bb.bufMu.Unlock()
+		bb.mutex.Signal()
+		bb.full.Signal()
+		return -1, errBufferStopped
+	}
 	item := bb.buffer[0]
 	bb.buffer = bb.buffer[1:]
 	currentLen := len(bb.buffer)
@@ -188,7 +241,16 @@ func (bb *BoundedBuffer) Consume(consumerID int) int {
 	bb.mutex.Signal()
 	bb.empty.Signal()
 
-	return item
+	return item, nil
+}
+
+func (bb *BoundedBuffer) operationContext(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	stop := context.AfterFunc(bb.ctx, cancel)
+	return ctx, func() {
+		stop()
+		cancel()
+	}
 }
 
 // GetState devuelve una instantánea segura del estado actual del buffer.
