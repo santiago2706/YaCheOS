@@ -60,3 +60,4 @@ src/core_c/vfs_cli
 # Binario de reemplazo y HTML temporal del dossier
 src/core_c/page_replacement
 docs/dossier_final.html
+entregables/
